@@ -1,0 +1,1225 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Dam Break Inundation Modelling</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+/* Layout concept: dark river-valley landing with one concept per screen; admin (gold) enters data, team (aqua) views and downloads; working model (ember) has its own side menu. */
+:root{
+  --ink:#0d1440; --ink2:#131b55; --panel:#19236a; --panel2:#202b7a; --line:rgba(168,196,255,.18);
+  --text:#eef3ff; --muted:#a5b4e8;
+  --aqua:#37d6c4; --ember:#ff7a59; --gold:#ffc857; --sky:#6aa8ff; --mint:#7be495; --violet:#b9a2ff; --rose:#ff8fb1;
+  --ok:#4be3a0; --warn:#ffc857; --crit:#ff5d73;
+  --paper:#f8f6ef; --paperink:#1c2233;
+  --f-display:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif;
+  --f-body:"Instrument Sans","Segoe UI",system-ui,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{min-height:100%}
+body{background:var(--ink);color:var(--text);font:15px/1.55 var(--f-body);padding-block:0;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;line-height:1.1}
+p{margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--aqua)}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+
+/* background */
+.bg{position:fixed;inset:0;z-index:-1;background:
+  radial-gradient(900px 520px at 85% -8%,#3550d0 0%,transparent 62%),
+  radial-gradient(800px 480px at -5% 105%,#0e7d86 0%,transparent 58%),
+  linear-gradient(180deg,#0d1440 0%,#121a57 55%,#0b2c52 100%)}
+.bg svg{position:absolute;left:0;bottom:0;width:100%;height:46%;min-height:240px}
+.flow{stroke-dasharray:6 14;animation:flow 6s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-200}}
+@media (prefers-reduced-motion:reduce){.flow{animation:none}}
+
+.wrap{max-width:1180px;margin:0 auto;padding-block:20px 56px}
+[hidden]{display:none!important}
+
+/* gate */
+#gate{min-height:100vh;display:grid;align-items:center;padding-block:32px}
+.gate-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:40px;align-items:center;max-width:1100px;margin:0 auto}
+.eyebrow{font:500 12px/1 var(--f-mono);letter-spacing:.14em;text-transform:uppercase;color:var(--aqua)}
+.hero-title{font-size:clamp(2.3rem,6vw,4.4rem);font-weight:800;letter-spacing:-.02em;margin:14px 0 16px}
+.hero-title span{background:linear-gradient(95deg,var(--aqua),var(--gold));-webkit-background-clip:text;background-clip:text;color:transparent}
+.lead{color:var(--muted);font-size:1.08rem;max-width:52ch}
+.card{background:linear-gradient(180deg,rgba(32,43,122,.82),rgba(25,35,106,.82));border:1px solid var(--line);border-radius:18px;padding:24px;backdrop-filter:blur(6px)}
+.card h2{font-size:1.4rem;margin-bottom:4px}
+.field{display:grid;gap:6px;margin-top:14px}
+.field label{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.field input,.field select,.field textarea{background:rgba(8,12,48,.55);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;min-width:0}
+.field input:focus,.field select:focus,.field textarea:focus{border-color:var(--aqua)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:10px;padding:11px 18px;font-weight:600;cursor:pointer;background:var(--aqua);color:#042a2a;transition:transform .12s,filter .12s}
+.btn:hover{filter:brightness(1.08);transform:translateY(-1px)}
+.btn.ember{background:var(--ember);color:#3a0f04}
+.btn.gold{background:var(--gold);color:#3a2a00}
+.btn.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+.btn.small{padding:7px 12px;font-size:13px}
+.btn:disabled{opacity:.5;cursor:not-allowed;transform:none}
+.note{font-size:13px;color:var(--muted)}
+
+/* top bar */
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;margin:0 calc(-1*max(16px,env(safe-area-inset-left,0px)));padding:10px max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px));background:rgba(13,20,64,.86);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:30;background:#0d1440}
+.top-in{max-width:1180px;margin:0 auto;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.brand{font:800 1.05rem var(--f-display);letter-spacing:-.01em;text-decoration:none;color:var(--text);display:flex;align-items:center;gap:8px}
+.brand i{width:10px;height:10px;border-radius:50%;background:var(--aqua);box-shadow:0 0 0 4px rgba(55,214,196,.2)}
+.sp{flex:1}
+.chip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:4px 10px;font:500 12px var(--f-mono);border:1px solid var(--line);white-space:nowrap}
+.chip.admin{color:var(--gold);border-color:rgba(255,200,87,.5);background:rgba(255,200,87,.08)}
+.chip.team{color:var(--aqua);border-color:rgba(55,214,196,.5);background:rgba(55,214,196,.08)}
+.chip.ok{color:var(--ok)}.chip.warn{color:var(--warn)}.chip.crit{color:var(--crit)}.chip.mute{color:var(--muted)}
+.chip.ember{color:var(--ember);border-color:rgba(255,122,89,.5)}
+
+/* home */
+.home-head{padding:34px 0 26px;max-width:760px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}
+.tile{display:flex;flex-direction:column;gap:10px;text-decoration:none;color:var(--text);padding:20px;border-radius:16px;background:rgba(25,35,106,.72);border:1px solid var(--line);transition:transform .15s,border-color .15s,background .15s;min-width:0}
+.tile:hover{transform:translateY(-3px);border-color:var(--tc);background:rgba(32,43,122,.9)}
+.tile .ic{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:color-mix(in srgb,var(--tc) 18%,transparent);color:var(--tc)}
+.tile h3{font-size:1.15rem}
+.tile p{color:var(--muted);font-size:14px}
+.tile .go{margin-top:auto;font:500 12px var(--f-mono);color:var(--tc);letter-spacing:.08em;text-transform:uppercase}
+.tile.big{grid-column:span 2;background:linear-gradient(135deg,rgba(255,122,89,.22),rgba(25,35,106,.78))}
+@media(max-width:620px){.tile.big{grid-column:auto}}
+
+/* view */
+.crumb{display:flex;align-items:center;gap:10px;margin:22px 0 6px;flex-wrap:wrap}
+.crumb a{font-size:13px;text-decoration:none;color:var(--muted)}
+.vh{font-size:clamp(1.7rem,4vw,2.5rem);font-weight:800;letter-spacing:-.015em;margin:4px 0 6px}
+.vh-sub{color:var(--muted);max-width:68ch;margin-bottom:20px}
+.panel{background:rgba(25,35,106,.7);border:1px solid var(--line);border-radius:16px;padding:20px;min-width:0}
+.panel h3{font-size:1.1rem;margin-bottom:10px}
+.cols2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.cols3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+@media(max-width:820px){.cols2,.cols3,.gate-grid{grid-template-columns:1fr}}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.stat{background:rgba(8,12,48,.5);border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-width:0}
+.stat b{display:block;font:700 1.45rem var(--f-display);font-variant-numeric:tabular-nums}
+.stat span{font-size:12px;color:var(--muted)}
+.tw{overflow-x:auto;border:1px solid var(--line);border-radius:12px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:9px 12px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font:500 11px var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);background:rgba(8,12,48,.4)}
+td.num,th.num{text-align:right;font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+tr:last-child td{border-bottom:0}
+.formgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0 14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px}
+.empty{padding:26px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:12px}
+.banner{padding:10px 14px;border-radius:10px;font-size:13px;margin-bottom:14px;background:rgba(255,200,87,.1);border:1px solid rgba(255,200,87,.4);color:var(--gold)}
+.banner.info{background:rgba(106,168,255,.1);border-color:rgba(106,168,255,.4);color:var(--sky)}
+ul.plain{margin:0;padding-left:18px;color:var(--muted)}ul.plain li{margin:4px 0}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;font-size:14px}.kv dt{color:var(--muted)}.kv dd{margin:0}
+pre.code{background:rgba(5,8,36,.8);border:1px solid var(--line);border-radius:12px;padding:14px;overflow:auto;max-height:420px;font:12.5px/1.55 var(--f-mono);color:#cfe0ff;margin:0}
+
+/* working model */
+.model{display:grid;grid-template-columns:230px 1fr;gap:18px;align-items:start}
+.side{position:sticky;top:calc(env(safe-area-inset-top,0px) + 70px);background:linear-gradient(180deg,rgba(255,122,89,.16),rgba(25,35,106,.72));border:1px solid rgba(255,122,89,.35);border-radius:16px;padding:12px;display:grid;gap:4px}
+.side h4{margin:4px 8px 8px;font:500 11px var(--f-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--ember)}
+.side button{display:flex;gap:10px;align-items:center;text-align:left;background:transparent;border:0;border-radius:10px;padding:10px 12px;cursor:pointer;color:var(--text)}
+.side button small{font:500 11px var(--f-mono);color:var(--muted);width:18px}
+.side button:hover{background:rgba(255,255,255,.06)}
+.side button[aria-current="true"]{background:var(--ember);color:#3a0f04;font-weight:600}
+.side button[aria-current="true"] small{color:#3a0f04}
+@media(max-width:820px){.model{grid-template-columns:1fr}.side{position:static;display:flex;overflow-x:auto;padding:8px}.side h4{display:none}.side button{white-space:nowrap}}
+.mtab{display:none}.mtab.on{display:block}
+.prog{height:8px;border-radius:99px;background:rgba(8,12,48,.6);overflow:hidden;margin:6px 0 12px}
+.prog i{display:block;height:100%;width:0;background:var(--ember);transition:width .15s}
+.prog.g i{background:var(--aqua)}
+canvas{width:100%;display:block;border-radius:12px;background:rgba(5,8,36,.55);border:1px solid var(--line)}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin:8px 0}
+.legend i{display:inline-block;width:18px;height:4px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.player{display:flex;gap:12px;align-items:center;margin-top:10px}
+.player input[type=range]{flex:1;accent-color:var(--ember)}
+svg.ch{width:100%;height:auto;display:block}
+svg.ch text{fill:var(--muted);font:11px var(--f-mono)}
+
+/* report paper */
+.paper{background:var(--paper);color:var(--paperink);border-radius:6px;padding:34px;box-shadow:0 18px 50px rgba(0,0,0,.35);overflow-x:auto}
+.paper h2{font-size:1.5rem;color:#0d1440}
+.paper h4{font:500 11px var(--f-mono);letter-spacing:.12em;text-transform:uppercase;color:#5b6486;margin:22px 0 8px}
+.paper table{font-size:13px}.paper th{background:#ece8da;color:#4a5272}.paper th,.paper td{border-color:#d9d4c3}
+.paper .tw{border-color:#d9d4c3}
+.paper .rk{font-weight:700}
+.sign{display:grid;grid-template-columns:1fr 1fr 1fr;gap:28px;margin-top:40px}
+.sign div{border-top:1px solid #8a8fa8;padding-top:6px;font-size:12px;color:#5b6486}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.team-av{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:rgba(55,214,196,.18);color:var(--aqua);font:700 14px var(--f-display)}
+.alertbar{position:fixed;left:0;right:0;bottom:0;z-index:60;padding:12px max(16px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));box-shadow:0 -10px 30px rgba(0,0,0,.4)}
+.alertbar.em{background:#ff5d73;color:#2b0008}.alertbar.wn{background:#ffc857;color:#3a2a00}
+.al-in{max-width:1180px;margin:0 auto;display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap}
+.al-in b{font:800 .95rem var(--f-display);letter-spacing:.06em}.al-msg{flex:1 1 260px;min-width:0;font-weight:500}.al-meta{font:500 12px var(--f-mono);opacity:.8}
+.alertbar .btn{background:rgba(0,0,0,.82);color:#fff}
+body.hasalert{padding-bottom:110px}
+.cond{margin-bottom:18px}.cond .row{margin-top:12px}
+.toast{position:fixed;left:50%;bottom:calc(120px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#fff;color:#0d1440;padding:10px 16px;border-radius:10px;font-weight:600;z-index:50;box-shadow:0 10px 30px rgba(0,0,0,.4);max-width:90vw}
+</style>
+
+<div class="bg" aria-hidden="true">
+  <svg viewBox="0 0 1440 400" preserveAspectRatio="none">
+    <path d="M0 220 L120 150 L230 205 L360 90 L470 190 L600 120 L720 200 L860 70 L980 170 L1100 110 L1230 190 L1340 130 L1440 180 V400 H0Z" fill="#18308f" opacity=".5"/>
+    <path d="M0 290 L140 230 L260 280 L400 190 L520 270 L660 210 L780 285 L920 200 L1060 275 L1200 215 L1320 270 L1440 235 V400 H0Z" fill="#0f5f8f" opacity=".55"/>
+    <path d="M0 350 L180 320 L330 345 L520 300 L700 340 L900 305 L1100 340 L1280 310 L1440 335 V400 H0Z" fill="#0a3f63" opacity=".8"/>
+    <path d="M-20 372 C 200 330, 330 392, 560 352 S 900 330, 1100 368 S 1360 350, 1470 340" fill="none" stroke="#37d6c4" stroke-width="2.4" opacity=".7" class="flow"/>
+    <path d="M-20 384 C 220 350, 380 398, 600 368 S 940 348, 1120 382 S 1380 364, 1470 356" fill="none" stroke="#6aa8ff" stroke-width="1.6" opacity=".5" class="flow" style="animation-duration:9s"/>
+  </svg>
+</div>
+
+<div id="alertBar" class="alertbar" role="alert" hidden></div>
+<!-- ============ GATE ============ -->
+<section id="gate" hidden>
+  <div class="gate-grid">
+    <div>
+      <div class="eyebrow">Problem Statement 26161 &nbsp;/&nbsp; NTRO &nbsp;/&nbsp; Disaster Management</div>
+      <h1 class="hero-title">Dam Break <span>Inundation</span> Modelling</h1>
+      <p class="lead">Hydrodynamic simulation of a sudden dam release or river blockage, with grid and particle solvers compared side by side, flood extent maps, and a daily reporting desk for the project team.</p>
+    </div>
+    <form class="card" id="gateForm" autocomplete="off">
+      <h2>Enter your details</h2>
+      <p class="note">Fill this in once before opening the dashboard. It stays on this device.</p>
+      <div class="field"><label for="gName">Full name</label><input id="gName" required maxlength="60" placeholder="Your name"></div>
+      <div class="field"><label for="gOrg">Organisation / team</label><input id="gOrg" required maxlength="80" placeholder="Organisation or team"></div>
+      <div class="field"><label for="gDesig">Designation</label><input id="gDesig" maxlength="60" placeholder="Role or designation"></div>
+      <div class="field"><label for="gMobile">Mobile number</label><input id="gMobile" type="tel" inputmode="tel" required maxlength="16" placeholder="10-digit mobile number"><span class="note">Used only to contact you about flood emergencies. Only the project admin can see it.</span></div>
+      <div class="field"><label for="gCode">Team access code (optional)</label><input id="gCode" type="password" maxlength="20" placeholder="Leave empty to view only" autocomplete="off"></div>
+      <div class="field"><label for="gPurpose">Purpose of visit</label>
+        <select id="gPurpose"><option>Review daily data</option><option>Run a simulation</option><option>Print the daily report</option><option>Project review</option></select></div>
+      <div class="row"><button class="btn" type="submit">Open dashboard</button></div>
+      <p class="note" style="margin-top:12px">Only SAKTHI G and the named team members who enter the team code can edit data. Everyone else can view the dashboard and data, and print the daily report.</p>
+    </form>
+  </div>
+</section>
+
+<!-- ============ APP ============ -->
+<div id="app" hidden>
+  <header class="top"><div class="top-in">
+    <a class="brand" href="#home"><i></i>Dam Break Inundation Modelling</a>
+    <span class="sp"></span>
+    <span id="roleChip" class="chip team">Team</span>
+    <span id="whoChip" class="chip mute"></span>
+    <button class="btn ghost small" id="switchBtn" type="button">Switch user</button>
+  </div></header>
+  <div class="wrap">
+
+  <!-- HOME -->
+  <section id="v-home" class="view">
+    <div class="home-head">
+      <div class="eyebrow">PS 26161 &nbsp;/&nbsp; NTRO</div>
+      <h1 class="hero-title">Dam Break <span>Inundation</span> Modelling</h1>
+      <p class="lead">Choose a section. Each one opens on its own, so you only see what you need.</p>
+    </div>
+    <div id="condBox"></div>
+    <div class="tiles" id="tiles"></div>
+  </section>
+
+  <!-- OVERVIEW -->
+  <section id="v-overview" class="view" hidden>
+    <div class="crumb"><a href="#home">Home</a><span class="chip mute">Project overview</span></div>
+    <h2 class="vh">Project overview</h2>
+    <p class="vh-sub">What the problem asks for, and where this tool stands against each deliverable.</p>
+    <div class="cols2">
+      <div class="panel"><h3>The problem</h3>
+        <p class="note" style="font-size:14.5px;color:var(--text)">Natural dams, blocked rivers and dam failures can send a flash flood down a valley with little warning. If a dam breaks or releases water suddenly, how much water flows, how fast it arrives, and which areas it inundates all need to be estimated for humanitarian assistance and disaster relief.</p>
+        <p class="note" style="margin-top:12px">Past events behind the brief: the Rishiganga flood (Uttarakhand, Feb 2021), the Kosi flood (2008) and the 2014 floods in Kashmir and Assam.</p>
+      </div>
+      <div class="panel"><h3>How the tool works</h3>
+        <ul class="plain">
+          <li>Set the dam, reservoir and river reach in the Working Model.</li>
+          <li>Two solvers run the same break: a grid solver (Delft3D-style finite volume) and a particle solver (SPH).</li>
+          <li>Arrival time, peak depth and discharge are compared at each town.</li>
+          <li>Flood extent, exposed population and indicative loss are drawn on a map and exported as KML and Shapefile.</li>
+          <li>Daily readings are entered by the admin and printed by the team.</li>
+        </ul></div>
+    </div>
+    <div class="panel" style="margin-top:16px"><h3>Deliverables and status</h3>
+      <div class="tw"><table><thead><tr><th>#</th><th>Deliverable</th><th>Status here</th></tr></thead><tbody>
+        <tr><td>i</td><td>Generalised dam break / river blockage framework with SPH and Delft3D-type solvers</td><td><span class="chip ok">Working, 1-D</span></td></tr>
+        <tr><td>ii</td><td>Customisable tool for inundation scenarios from different inputs</td><td><span class="chip ok">Working</span></td></tr>
+        <tr><td>iii</td><td>Dashboard with GUI; output as .shp or .kml</td><td><span class="chip ok">Working</span></td></tr>
+        <tr><td>iv</td><td>Near real time flood analysis on Google Earth Engine</td><td><span class="chip warn">Script generator</span></td></tr>
+        <tr><td>v</td><td>Run on a real Indian river and dam</td><td><span class="chip warn">Tehri demo, approximate inputs</span></td></tr>
+      </tbody></table></div>
+      <p class="note" style="margin-top:12px">The solvers here are one-dimensional versions that run in the browser. For final results, feed the same inputs to full 2-D Delft3D and a 3-D SPH engine such as DualSPHysics, and use this tool to compare scenarios and produce the maps.</p>
+    </div>
+  </section>
+
+  <!-- STUDY AREA -->
+  <section id="v-study" class="view" hidden>
+    <div class="crumb"><a href="#home">Home</a><span class="chip mute">Study area and data</span></div>
+    <h2 class="vh">Study area and data</h2>
+    <p class="vh-sub">Demo case: Tehri Dam on the Bhagirathi, with the downstream reach to Haridwar. Figures are approximate and should be checked against CWC and India-WRIS before use.</p>
+    <div class="cols2">
+      <div class="panel"><h3>Tehri Dam (demo values)</h3>
+        <dl class="kv">
+          <dt>River</dt><dd>Bhagirathi, Uttarakhand</dd>
+          <dt>Type</dt><dd>Earth and rockfill</dd>
+          <dt>Height</dt><dd class="mono">about 260 m</dd>
+          <dt>Full reservoir level</dt><dd class="mono">830 m</dd>
+          <dt>Gross storage</dt><dd class="mono">about 3.5 km&sup3;</dd>
+          <dt>Model reservoir</dt><dd>Equivalent rectangular pool, 40 km long, 300 m wide</dd>
+        </dl></div>
+      <div class="panel"><h3>Downstream stations (approximate chainage)</h3>
+        <div class="tw"><table><thead><tr><th>Station</th><th class="num">km from dam</th></tr></thead><tbody>
+          <tr><td>Tehri dam site</td><td class="num">0</td></tr><tr><td>Devprayag</td><td class="num">42</td></tr>
+          <tr><td>Rishikesh</td><td class="num">108</td></tr><tr><td>Haridwar</td><td class="num">132</td></tr></tbody></table></div>
+        <p class="note" style="margin-top:10px">Chainage follows the river, not a straight line. Replace with values measured from the DEM.</p></div>
+    </div>
+    <div class="panel" style="margin-top:16px"><h3>Open datasets</h3>
+      <div class="tw"><table><thead><tr><th>Use</th><th>Dataset</th><th>Earth Engine ID</th></tr></thead><tbody>
+        <tr><td>Flood mapping (radar)</td><td>Sentinel-1 GRD</td><td class="mono">COPERNICUS/S1_GRD</td></tr>
+        <tr><td>Land cover, water index</td><td>Sentinel-2 surface reflectance</td><td class="mono">COPERNICUS/S2_SR_HARMONIZED</td></tr>
+        <tr><td>Long record imagery</td><td>Landsat 9 Collection 2</td><td class="mono">LANDSAT/LC09/C02/T1_L2</td></tr>
+        <tr><td>Terrain, valley cross-sections</td><td>SRTM 30 m</td><td class="mono">USGS/SRTMGL1_003</td></tr>
+        <tr><td>Terrain (alternative)</td><td>Copernicus DEM GLO-30</td><td class="mono">COPERNICUS/DEM/GLO30</td></tr>
+        <tr><td>Permanent water mask</td><td>JRC Global Surface Water</td><td class="mono">JRC/GSW1_4/GlobalSurfaceWater</td></tr>
+        <tr><td>Discharge and levels</td><td>India-WRIS, CWC bulletins</td><td>Download from source</td></tr>
+      </tbody></table></div></div>
+  </section>
+
+  <!-- WORKING MODEL -->
+  <section id="v-model" class="view" hidden>
+    <div class="crumb"><a href="#home">Home</a><span class="chip ember">Working model</span></div>
+    <h2 class="vh">Working model</h2>
+    <p class="vh-sub">Set up a dam break, run both solvers, compare them and export the flood extent.</p>
+    <div id="modelLock" hidden><div class="panel"><h3>View only</h3><p class="note" style="color:var(--text)">The river simulation can be set up and run only by the project admin, SAKTHI G. You can see the latest saved result below.</p></div><div id="lockBody" style="margin-top:16px"></div></div>
+    <div class="model" id="modelWrap">
+      <nav class="side" id="mside" aria-label="Working model sections"><h4>Working model</h4></nav>
+      <div>
+        <!-- Setup -->
+        <div class="mtab" id="mt-setup">
+          <div class="panel"><h3>Set up the scenario</h3>
+            <div class="formgrid">
+              <div class="field"><label for="p_preset">Preset</label><select id="p_preset"><option value="tehri">Tehri Dam, Bhagirathi (demo)</option><option value="partial">Tehri, partial breach (50% head)</option><option value="custom">Custom</option></select></div>
+              <div class="field"><label for="p_name">Scenario name</label><input id="p_name" value="Full collapse"></div>
+              <div class="field"><label for="p_H0">Pool depth at dam (m)</label><input id="p_H0" type="number" value="200" min="5" max="300"></div>
+              <div class="field"><label for="p_rel">Head released (%)</label><input id="p_rel" type="number" value="100" min="10" max="100"></div>
+              <div class="field"><label for="p_Lres">Reservoir length (km)</label><input id="p_Lres" type="number" value="40" min="2" max="80"></div>
+              <div class="field"><label for="p_B">River / pool width (m)</label><input id="p_B" type="number" value="300" min="20" max="2000"></div>
+              <div class="field"><label for="p_Ld">Reach to model (km)</label><input id="p_Ld" type="number" value="135" min="20" max="150"></div>
+              <div class="field"><label for="p_S">Bed slope (m/m)</label><input id="p_S" type="number" value="0.0022" step="0.0001" min="0.0002" max="0.02"></div>
+              <div class="field"><label for="p_n">Manning n</label><input id="p_n" type="number" value="0.045" step="0.005" min="0.02" max="0.12"></div>
+              <div class="field"><label for="p_T">Simulate (hours)</label><input id="p_T" type="number" value="3" step="0.5" min="1" max="6"></div>
+              <div class="field"><label for="p_Hb">Bankfull depth (m)</label><input id="p_Hb" type="number" value="6" min="0" max="30"></div>
+              <div class="field"><label for="p_V">Valley side slope (run per 1 m rise)</label><input id="p_V" type="number" value="6" min="1" max="200"></div>
+              <div class="field"><label for="p_dens">Population (people per km&sup2;)</label><input id="p_dens" type="number" value="400" min="0"></div>
+              <div class="field"><label for="p_val">Asset value (crore INR per km&sup2;)</label><input id="p_val" type="number" value="40" min="0"></div>
+            </div>
+            <div class="formgrid">
+              <div class="field"><label for="p_s1">Station 1 (km)</label><input id="p_s1" type="number" value="42"></div>
+              <div class="field"><label for="p_s2">Station 2 (km)</label><input id="p_s2" type="number" value="108"></div>
+              <div class="field"><label for="p_s3">Station 3 (km)</label><input id="p_s3" type="number" value="132"></div>
+            </div>
+            <div class="row"><button class="btn ember" id="toRun" type="button">Continue to run</button><span class="note" id="volNote"></span></div>
+          </div>
+        </div>
+        <!-- Run -->
+        <div class="mtab" id="mt-run">
+          <div class="panel"><h3>Run both solvers</h3>
+            <p class="note">The grid solver and the particle solver start from the same pool and the same river reach.</p>
+            <div class="row"><button class="btn ember" id="runBtn" type="button">Run simulation</button><span class="note" id="runMsg"></span></div>
+            <div style="margin-top:14px"><div class="note">Grid solver</div><div class="prog g"><i id="pgGrid"></i></div>
+            <div class="note">Particle solver (SPH)</div><div class="prog"><i id="pgSph"></i></div></div>
+          </div>
+          <div class="panel" style="margin-top:16px" id="playerPanel" hidden>
+            <h3>Water surface along the river</h3>
+            <canvas id="cv" width="1000" height="420"></canvas>
+            <div class="legend"><span><i style="background:var(--aqua)"></i>Grid solver</span><span><i style="background:var(--ember)"></i>SPH solver</span><span><i style="background:#6b7bd1"></i>River bed</span></div>
+            <div class="player"><button class="btn ghost small" id="playBtn" type="button">Play</button><input id="tSlider" type="range" min="0" max="0" value="0" aria-label="Time"><span class="mono" id="tLabel">0 min</span></div>
+          </div>
+        </div>
+        <!-- Compare -->
+        <div class="mtab" id="mt-compare">
+          <div id="cmpEmpty" class="empty">Run the simulation first to see the comparison.</div>
+          <div id="cmpBody" hidden>
+            <div class="stats" id="cmpStats"></div>
+            <div class="panel"><h3>Arrival, peak depth and peak flow at each station</h3><div class="tw"><table id="cmpTable"></table></div>
+              <p class="note" style="margin-top:8px">Arrival is the first time the depth passes 1 m. Peak flow is depth times speed times river width.</p></div>
+            <div class="cols2" style="margin-top:16px">
+              <div class="panel"><h3>Maximum depth along the river</h3><div id="chEnv"></div><div class="legend"><span><i style="background:var(--aqua)"></i>Grid</span><span><i style="background:var(--ember)"></i>SPH</span></div></div>
+              <div class="panel"><h3>Depth over time</h3><div class="field" style="margin:0 0 8px"><select id="stSel" aria-label="Station"></select></div><div id="chHyd"></div><div class="legend"><span><i style="background:var(--aqua)"></i>Grid</span><span><i style="background:var(--ember)"></i>SPH</span></div></div>
+            </div>
+          </div>
+        </div>
+        <!-- Map -->
+        <div class="mtab" id="mt-map">
+          <div id="mapEmpty" class="empty">Run the simulation first to draw the inundation map.</div>
+          <div id="mapBody" hidden>
+            <div class="stats" id="mapStats"></div>
+            <div class="panel"><h3>Inundation along the river</h3>
+              <div class="row" style="margin:0 0 10px"><div class="field" style="margin:0"><select id="mapSolver" aria-label="Solver"><option value="grid">Grid solver</option><option value="sph">SPH solver</option></select></div><span class="note">Line thickness is exaggerated so it can be seen. Exported files carry true widths.</span></div>
+              <canvas id="mapCv" width="1000" height="620"></canvas>
+              <div class="legend"><span><i style="background:#37d6c4"></i>Low</span><span><i style="background:#ffc857"></i>Medium</span><span><i style="background:#ff5d73"></i>High (depth above bank)</span></div>
+              <p class="note">River alignment is indicative, drawn through approximate waypoints. Replace it with a centreline digitised from imagery for field use.</p>
+            </div>
+          </div>
+        </div>
+        <!-- Scenarios -->
+        <div class="mtab" id="mt-scen">
+          <div class="panel"><h3>Scenario comparison</h3>
+            <p class="note">Each run is added here. Change the setup and run again to compare, for example full collapse against partial breach.</p>
+            <div id="scenBody" style="margin-top:12px"></div>
+            <div class="row"><button class="btn ghost small" id="scenClear" type="button">Clear list</button></div></div>
+        </div>
+        <!-- Export -->
+        <div class="mtab" id="mt-export">
+          <div id="expEmpty" class="empty">Run the simulation first to export results.</div>
+          <div id="expBody" hidden>
+            <div class="panel"><h3>Export the flood extent</h3>
+              <div class="row" style="margin-top:0">
+                <button class="btn ember" data-exp="shp" type="button">Shapefile (zip)</button>
+                <button class="btn ember" data-exp="kml" type="button">KML (zip)</button>
+                <button class="btn ghost" data-exp="json" type="button">GeoJSON</button>
+                <button class="btn ghost" data-exp="csv1" type="button">Station results (CSV)</button>
+                <button class="btn ghost" data-exp="csv2" type="button">Depth profile (CSV)</button>
+              </div>
+              <ul class="plain" style="margin-top:14px">
+                <li>The Shapefile zip holds .shp, .shx, .dbf and .prj in WGS 84, one polygon per river segment with depth attributes.</li>
+                <li>The KML zip holds doc.kml. Unzip it, or rename the file to .kmz, to open it in Google Earth.</li>
+                <li>Exports use the solver chosen on the map tab.</li>
+              </ul>
+              <p class="note" id="expMsg" style="margin-top:10px"></p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- DAILY DATA -->
+  <section id="v-daily" class="view" hidden>
+    <div class="crumb"><a href="#home">Home</a><span class="chip" style="color:var(--gold)">Daily data</span></div>
+    <h2 class="vh">Daily data</h2>
+    <p class="vh-sub" id="dailySub"></p>
+    <div id="dailyBanner"></div>
+    <div class="panel" id="entryPanel" hidden>
+      <h3>Add today's reading</h3>
+      <form id="entryForm" autocomplete="off">
+        <div class="formgrid">
+          <div class="field"><label for="e_date">Date</label><input id="e_date" type="date" required></div>
+          <div class="field"><label for="e_st">Station</label><select id="e_st"></select></div>
+          <div class="field"><label for="e_lvl">Water level (m)</label><input id="e_lvl" type="number" step="0.01" required></div>
+          <div class="field"><label for="e_in">Inflow (m&sup3;/s)</label><input id="e_in" type="number" step="0.1" min="0"></div>
+          <div class="field"><label for="e_out">Outflow (m&sup3;/s)</label><input id="e_out" type="number" step="0.1" min="0"></div>
+          <div class="field"><label for="e_rain">Rainfall, 24 h (mm)</label><input id="e_rain" type="number" step="0.1" min="0"></div>
+          <div class="field"><label for="e_gate">Spillway gates</label><select id="e_gate"><option>Closed</option><option>Partly open</option><option>Open</option><option>Not applicable</option></select></div>
+        </div>
+        <div class="field"><label for="e_rem">Remarks</label><textarea id="e_rem" rows="2" maxlength="300"></textarea></div>
+        <div class="row"><button class="btn gold" type="submit">Save reading</button><span class="note" id="entryMsg"></span></div>
+      </form>
+      <p class="note" style="margin-top:10px">One reading per station per day. Saving again for the same day and station replaces it. Risk is shown for the Tehri reservoir: Watch from 825 m, Alert from 828 m, Danger from 830 m (demo thresholds).</p>
+    </div>
+    <div class="panel" id="alertPanel" style="margin-top:16px;border-color:rgba(255,93,115,.5)" hidden>
+      <h3>Emergency alert to all users</h3>
+      <p class="note">Everyone who has this page open sees the message at once, on every screen, until you clear it. Alerts also go out by themselves when a saved reading shows Tehri at 828 m or above, Tehri rising 1 m or more, a large inflow surge, or a downstream river station rising 0.5 m or more between readings.</p>
+      <div class="formgrid"><div class="field"><label for="al_lvl">Type</label><select id="al_lvl"><option value="warning">Flood warning</option><option value="emergency">Emergency</option></select></div></div>
+      <div class="field"><label for="al_msg">Message</label><textarea id="al_msg" rows="2" maxlength="300" placeholder="For example: Water release from Tehri has started. Move away from the river banks now."></textarea></div>
+      <div class="row"><button class="btn ember" id="alSend" type="button">Send alert to everyone</button><button class="btn ghost" id="alClear" type="button">Clear alert</button><span class="note" id="alNote"></span></div>
+      <p class="note" style="margin-top:10px">To reach people by phone, open <a href="#users">User details</a>, copy the numbers and the message, and send them by SMS or WhatsApp.</p>
+    </div>
+    <div class="cols2" style="margin-top:16px">
+      <div class="panel"><h3>Tehri reservoir level</h3><div id="chLevel"></div></div>
+      <div class="panel"><h3>Latest day</h3><div id="latestBox"></div></div>
+    </div>
+    <div class="panel" style="margin-top:16px"><h3>All readings</h3>
+      <div class="row" style="margin:0 0 10px"><div class="field" style="margin:0"><select id="f_st" aria-label="Filter by station"></select></div></div>
+      <div class="tw"><table id="readTable"></table></div>
+    </div>
+  </section>
+
+  <!-- REPORT -->
+  <section id="v-report" class="view" hidden>
+    <div class="crumb"><a href="#home">Home</a><span class="chip" style="color:var(--mint)">Daily report</span></div>
+    <h2 class="vh">Daily report</h2>
+    <p class="vh-sub">Pick a day, then download the report. Open the downloaded file and press Ctrl+P (Cmd+P on Mac) to print it or save it as PDF.</p>
+    <div class="row" style="margin:0 0 16px">
+      <div class="field" style="margin:0"><select id="r_date" aria-label="Report date"></select></div>
+      <button class="btn" id="repDl" type="button">Download report</button>
+      <button class="btn ghost" id="repCsv" type="button">Download data (CSV)</button>
+      <span class="note" id="repMsg"></span>
+    </div>
+    <div class="paper" id="paper"></div>
+  </section>
+
+  <!-- LIVE FLOOD -->
+  <section id="v-live" class="view" hidden>
+    <div class="crumb"><a href="#home">Home</a><span class="chip" style="color:var(--violet)">Near real time flood</span></div>
+    <h2 class="vh">Near real time flood analysis</h2>
+    <p class="vh-sub">Sentinel-1 radar sees through cloud, so it works during a flood. Set the area and dates, copy the script into Google Earth Engine and run it.</p>
+    <div class="cols2">
+      <div class="panel"><h3>Area and dates</h3>
+        <div class="formgrid">
+          <div class="field"><label for="g_w">West (lon)</label><input id="g_w" type="number" step="0.01" value="78.10"></div>
+          <div class="field"><label for="g_s">South (lat)</label><input id="g_s" type="number" step="0.01" value="29.85"></div>
+          <div class="field"><label for="g_e">East (lon)</label><input id="g_e" type="number" step="0.01" value="78.35"></div>
+          <div class="field"><label for="g_n">North (lat)</label><input id="g_n" type="number" step="0.01" value="30.15"></div>
+          <div class="field"><label for="g_b0">Before: start</label><input id="g_b0" type="date"></div>
+          <div class="field"><label for="g_b1">Before: end</label><input id="g_b1" type="date"></div>
+          <div class="field"><label for="g_a0">Flood: start</label><input id="g_a0" type="date"></div>
+          <div class="field"><label for="g_a1">Flood: end</label><input id="g_a1" type="date"></div>
+          <div class="field"><label for="g_th">Water threshold (dB)</label><input id="g_th" type="number" step="0.5" value="-16"></div>
+        </div>
+        <ol class="plain" style="margin-top:14px">
+          <li>Open code.earthengine.google.com and sign in.</li>
+          <li>Paste the script and press Run.</li>
+          <li>Open the Tasks tab to export the flood polygons as Shapefile and KML.</li>
+          <li>For near real time use, set the flood dates to the latest few days and re-run after each Sentinel-1 pass.</li>
+        </ol>
+        <p class="note" style="margin-top:10px"><a href="https://code.earthengine.google.com/" target="_blank" rel="noopener">Open Earth Engine code editor</a></p>
+      </div>
+      <div class="panel"><h3>Earth Engine script</h3>
+        <div class="row" style="margin:0 0 10px"><button class="btn small" id="gCopy" type="button">Copy script</button><span class="note" id="gMsg"></span></div>
+        <pre class="code" id="gCode"></pre></div>
+    </div>
+  </section>
+
+  <!-- USERS -->
+  <section id="v-users" class="view" hidden>
+    <div class="crumb"><a href="#home">Home</a><span class="chip" style="color:var(--rose)">User details</span></div>
+    <h2 class="vh">User details</h2>
+    <p class="vh-sub">Who is signed in, what they can do, and the project team list.</p>
+    <div class="stats" id="userStats"></div>
+    <div class="cols2">
+      <div class="panel"><h3>Your details</h3><dl class="kv" id="myDetails"></dl></div>
+      <div class="panel"><h3>Access levels</h3>
+        <dl class="kv"><dt><span class="chip admin">Admin</span></dt><dd>SAKTHI G. Edits everything: the river simulation, daily data and the team list.</dd>
+        <dt><span class="chip admin">Team editor</span></dt><dd>SHASHINI J, SATHANASRI M and SHAMRITHI V, with the team code. Enter and edit daily data, view the dashboard and print the report.</dd>
+        <dt><span class="chip team">View and print</span></dt><dd>Any other name. Views the dashboard and data and prints the daily report. Cannot edit anything.</dd></dl>
+        <p class="note" style="margin-top:12px">The name and code at sign-in decide which buttons appear. To stop others changing data at the database level, share the page with edit access only for the four people above and view access for everyone else.</p></div>
+    </div>
+    <div class="panel" style="margin-top:16px"><h3>Project team</h3>
+      <form id="teamForm" class="formgrid" hidden autocomplete="off" style="margin-bottom:10px">
+        <div class="field"><label for="t_name">Name</label><input id="t_name" required maxlength="60"></div>
+        <div class="field"><label for="t_role">Role</label><input id="t_role" maxlength="60"></div>
+        <div class="field"><label for="t_org">Organisation</label><input id="t_org" maxlength="80"></div>
+        <div class="field"><label>&nbsp;</label><button class="btn gold" type="submit">Add member</button></div>
+      </form>
+      <div id="teamList"></div>
+    </div>
+    <div class="panel" style="margin-top:16px"><h3>Registered mobile numbers</h3>
+      <p class="note" id="mobNote"></p>
+      <div class="row" id="mobTools" style="margin:10px 0" hidden><button class="btn small" id="mobCopy" type="button">Copy all numbers</button><button class="btn small ghost" id="msgCopy" type="button">Copy alert message</button><span class="note" id="mobMsg"></span></div>
+      <div id="mobList"></div>
+    </div>
+  </section>
+
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+(function(){
+/* ===== Dam-break solvers (1-D) : finite-volume grid solver + SPH solver ===== */
+const M = Math; const G = 9.81;
+function bedZ(x, P) { return x < 0 ? 0 : -P.slope * x; }
+
+/* ---- Grid solver: HLL finite volume, hydrostatic reconstruction (Delft3D-style grid scheme, 1-D) ---- */
+function GridSolver(P, xs) {
+  const L = P.Lres + P.Ldown + P.Lbuf, N = P.cells, dx = L / N;
+  const h = new Float64Array(N), q = new Float64Array(N), z = new Float64Array(N);
+  const xc = new Float64Array(N);
+  for (let i = 0; i < N; i++) {
+    xc[i] = -P.Lres + (i + 0.5) * dx; z[i] = bedZ(xc[i], P);
+    h[i] = xc[i] < 0 ? P.H0 : 0;
+  }
+  const F1 = new Float64Array(N + 1), F2 = new Float64Array(N + 1), hLr = new Float64Array(N + 1), hRr = new Float64Array(N + 1);
+  const eps = 1e-3;
+  let t = 0;
+  function flux(hL, uL, hR, uR, out) {
+    if (hL <= eps && hR <= eps) { out[0] = 0; out[1] = 0; return; }
+    const cL = M.sqrt(G * hL), cR = M.sqrt(G * hR);
+    let sL, sR;
+    if (hL <= eps) { sL = uR - 2 * cR; sR = uR + cR; }
+    else if (hR <= eps) { sL = uL - cL; sR = uL + 2 * cL; }
+    else {
+      const hs = M.pow((cL + cR) / 2 + (uL - uR) / 4, 2) / G, cs = M.sqrt(G * hs), us = (uL + uR) / 2 + cL - cR;
+      sL = M.min(uL - cL, us - cs); sR = M.max(uR + cR, us + cs);
+    }
+    const f1L = hL * uL, f2L = hL * uL * uL + 0.5 * G * hL * hL, f1R = hR * uR, f2R = hR * uR * uR + 0.5 * G * hR * hR;
+    if (sL >= 0) { out[0] = f1L; out[1] = f2L; }
+    else if (sR <= 0) { out[0] = f1R; out[1] = f2R; }
+    else {
+      const d = sR - sL;
+      out[0] = (sR * f1L - sL * f1R + sL * sR * (hR - hL)) / d;
+      out[1] = (sR * f2L - sL * f2R + sL * sR * (hR * uR - hL * uL)) / d;
+    }
+  }
+  const o = [0, 0];
+  function step(tEnd) {
+    let umax = 1;
+    for (let i = 0; i < N; i++) if (h[i] > eps) umax = M.max(umax, M.abs(q[i] / h[i]) + M.sqrt(G * h[i]));
+    let dt = M.min(0.45 * dx / umax, tEnd - t);
+    for (let k = 0; k <= N; k++) {
+      let hl, ql, zl, hr, qr, zr;
+      if (k === 0) { hr = h[0]; qr = q[0]; zr = z[0]; hl = hr; ql = -qr; zl = zr; }
+      else if (k === N) { hl = h[N - 1]; ql = q[N - 1]; zl = z[N - 1]; hr = hl; qr = ql; zr = zl; }
+      else { hl = h[k - 1]; ql = q[k - 1]; zl = z[k - 1]; hr = h[k]; qr = q[k]; zr = z[k]; }
+      const zm = M.max(zl, zr);
+      const hL = M.max(0, hl + zl - zm), hR = M.max(0, hr + zr - zm);
+      const uL = hl > eps ? ql / hl : 0, uR = hr > eps ? qr / hr : 0;
+      flux(hL, uL, hR, uR, o);
+      F1[k] = o[0]; F2[k] = o[1]; hLr[k] = hL; hRr[k] = hR;
+    }
+    const lam = dt / dx;
+    for (let i = 0; i < N; i++) {
+      const rightF2 = F2[i + 1] + 0.5 * G * (h[i] * h[i] - hLr[i + 1] * hLr[i + 1]);
+      const leftF2 = F2[i] + 0.5 * G * (h[i] * h[i] - hRr[i] * hRr[i]);
+      let hn = h[i] - lam * (F1[i + 1] - F1[i]);
+      let qn = q[i] - lam * (rightF2 - leftF2);
+      if (hn < eps) { hn = M.max(hn, 0); qn = 0; }
+      else {
+        const u = qn / hn;
+        qn = qn / (1 + dt * G * P.n * P.n * M.abs(u) / M.pow(hn, 4 / 3));
+      }
+      h[i] = hn; q[i] = qn;
+    }
+    t += dt;
+  }
+  function advance(tEnd) { while (t < tEnd - 1e-9) step(tEnd); }
+  function sample(x) {
+    const f = (x + P.Lres) / dx - 0.5; let i = M.floor(f);
+    if (i < 0) i = 0; if (i > N - 2) i = N - 2;
+    const w = M.min(1, M.max(0, f - i));
+    const hh = h[i] * (1 - w) + h[i + 1] * w, qq = q[i] * (1 - w) + q[i + 1] * w;
+    return { h: hh, q: qq };
+  }
+  return { advance, sample, get t() { return t; }, name: "grid" };
+}
+
+/* ---- SPH solver: 1-D shallow-water SPH with variable smoothing length ---- */
+function SphSolver(P) {
+  const Np = P.particles, dxp = P.Lres / Np, ETA = 1.3;
+  const x = new Float64Array(Np), u = new Float64Array(Np), m = new Float64Array(Np), hh = new Float64Array(Np), hs = new Float64Array(Np), a = new Float64Array(Np);
+  for (let i = 0; i < Np; i++) { x[i] = -P.Lres + (i + 0.5) * dxp; u[i] = 0; m[i] = P.H0 * dxp; hh[i] = P.H0; hs[i] = ETA * dxp; }
+  const hs0 = ETA * dxp, hsMin = 0.6 * hs0, hsMax = 8 * hs0;
+  const xmin = -P.Lres, xout = P.Ldown + P.Lbuf;
+  let t = 0, nAlive = Np;
+  function W(r, s) { const q = r / s; if (q >= 2) return 0; const c = 2 / (3 * s); return q < 1 ? c * (1 - 1.5 * q * q + 0.75 * q * q * q) : c * 0.25 * (2 - q) * (2 - q) * (2 - q); }
+  function dW(r, s) { const q = r / s; if (q >= 2) return 0; const c = 2 / (3 * s * s); return q < 1 ? c * (-3 * q + 2.25 * q * q) : c * (-0.75) * (2 - q) * (2 - q); }
+  function sortAll() {
+    for (let i = 1; i < nAlive; i++) {
+      const xi = x[i]; if (x[i - 1] <= xi) continue;
+      const ui = u[i], mi = m[i], hi = hh[i], si = hs[i]; let j = i - 1;
+      while (j >= 0 && x[j] > xi) { x[j + 1] = x[j]; u[j + 1] = u[j]; m[j + 1] = m[j]; hh[j + 1] = hh[j]; hs[j + 1] = hs[j]; j--; }
+      x[j + 1] = xi; u[j + 1] = ui; m[j + 1] = mi; hh[j + 1] = hi; hs[j + 1] = si;
+    }
+  }
+  function density() {
+    let hsM = 0; for (let i = 0; i < nAlive; i++) if (hs[i] > hsM) hsM = hs[i];
+    const R = 2 * hsM;
+    for (let i = 0; i < nAlive; i++) hh[i] = m[i] * W(0, hs[i]);
+    for (let i = 0; i < nAlive; i++) {
+      for (let j = i + 1; j < nAlive; j++) {
+        const r = x[j] - x[i]; if (r > R) break;
+        if (r >= 2 * M.max(hs[i], hs[j])) continue;
+        const w = 0.5 * (W(r, hs[i]) + W(r, hs[j]));
+        hh[i] += m[j] * w; hh[j] += m[i] * w;
+      }
+      const d = x[i] - xmin; if (d < R) { // mirror wall ghosts
+        for (let j = 0; j < nAlive; j++) {
+          const xm = 2 * xmin - x[j], r = x[i] - xm; if (r > R) break;
+          if (r >= 2 * M.max(hs[i], hs[j])) continue;
+          hh[i] += m[j] * 0.5 * (W(r, hs[i]) + W(r, hs[j]));
+        }
+      }
+    }
+    return R;
+  }
+  function accel(R) {
+    for (let i = 0; i < nAlive; i++) a[i] = 0;
+    const alpha = 0.3;
+    for (let i = 0; i < nAlive; i++) {
+      for (let j = i + 1; j < nAlive; j++) {
+        const r = x[j] - x[i]; if (r > R) break;
+        const hbar = 0.5 * (hs[i] + hs[j]); if (r >= 2 * M.max(hs[i], hs[j])) continue;
+        const gw = 0.5 * (dW(r, hs[i]) + dW(r, hs[j])); // dW/dr (positive r) ; grad_i = -gw (x_i < x_j)
+        let f = G * gw; // a_i += g m_j gw ... derive sign below
+        // pressure: a_i = -g m_j grad_i W = -g m_j * (dW/dr)*(sign(xi-xj)) ; xi-xj<0 => +g m_j dW/dr
+        let pij = 0;
+        const vr = (u[i] - u[j]) * (x[i] - x[j]);
+        if (vr < 0) {
+          const c = 0.5 * (M.sqrt(G * M.max(hh[i], 0.01)) + M.sqrt(G * M.max(hh[j], 0.01)));
+          const mu = hbar * (u[i] - u[j]) * (x[i] - x[j]) / (r * r + 0.01 * hbar * hbar);
+          pij = -alpha * c * mu / (0.5 * (M.max(hh[i], 0.01) + M.max(hh[j], 0.01)));
+        }
+        // a_i = -sum m_j (g + pij) grad_i W ; grad_i W = -gw (since xi<xj)
+        a[i] += m[j] * (G + pij) * gw;
+        a[j] -= m[i] * (G + pij) * gw;
+      }
+      const d = x[i] - xmin; if (d < R) {
+        for (let j = 0; j < nAlive; j++) {
+          const xm = 2 * xmin - x[j], r = x[i] - xm; if (r > R) break;
+          if (r >= 2 * M.max(hs[i], hs[j])) continue;
+          const gw = 0.5 * (dW(r, hs[i]) + dW(r, hs[j]));
+          // ghost j at xm < x_i : grad_i W = +gw ; ghost velocity -u_j
+          let pij = 0; const vr = (u[i] + u[j]) * r;
+          if (vr < 0) { const hbar = 0.5 * (hs[i] + hs[j]); const c = M.sqrt(G * M.max(hh[i], 0.01)); const mu = hbar * (u[i] + u[j]) * r / (r * r + 0.01 * hbar * hbar); pij = -alpha * c * mu / M.max(hh[i], 0.01); }
+          a[i] -= m[j] * (G + pij) * gw;
+        }
+      }
+    }
+  }
+  function step(tEnd) {
+    sortAll();
+    const R = density();
+    let dt = tEnd - t;
+    for (let i = 0; i < nAlive; i++) {
+      hs[i] = M.min(hsMax, M.max(hsMin, ETA * m[i] / M.max(hh[i], 1e-6)));
+      const c = M.sqrt(G * M.max(hh[i], 0.1));
+      dt = M.min(dt, 0.25 * hs[i] / (c + M.abs(u[i])));
+    }
+    accel(R);
+    for (let i = 0; i < nAlive; i++) {
+      let ai = a[i] + (x[i] >= 0 ? G * P.slope : 0);
+      const d = M.max(hh[i], 0.3);
+      let un = u[i] + dt * ai;
+      un /= 1 + dt * G * P.n * P.n * M.abs(un) / M.pow(d, 4 / 3);
+      u[i] = un; x[i] += dt * un;
+      if (x[i] < xmin) { x[i] = 2 * xmin - x[i]; u[i] = -u[i]; }
+    }
+    // drop particles that left the domain
+    let k = 0; for (let i = 0; i < nAlive; i++) { if (x[i] <= xout) { if (k !== i) { x[k] = x[i]; u[k] = u[i]; m[k] = m[i]; hh[k] = hh[i]; hs[k] = hs[i]; } k++; } }
+    nAlive = k; t += dt;
+  }
+  function advance(tEnd) { while (t < tEnd - 1e-9) step(tEnd); sortAll(); }
+  function sample(xq) {
+    let hq = 0, mq = 0;
+    // binary search start
+    let lo = 0, hi = nAlive; while (lo < hi) { const mid = (lo + hi) >> 1; if (x[mid] < xq - 2 * hsMax) lo = mid + 1; else hi = mid; }
+    for (let j = lo; j < nAlive; j++) {
+      const r = M.abs(x[j] - xq); if (x[j] > xq + 2 * hsMax) break;
+      const w = m[j] * W(r, hs[j]); hq += w; mq += w * u[j];
+    }
+    const d = xq - xmin; if (d < 2 * hsMax) for (let j = 0; j < nAlive; j++) { const xm = 2 * xmin - x[j]; if (xm > xq + 2 * hsMax) break; hq += m[j] * W(M.abs(xq - xm), hs[j]); mq += -m[j] * u[j] * W(M.abs(xq - xm), hs[j]); }
+    return { h: hq, q: mq };
+  }
+  return { advance, sample, get t() { return t; }, name: "sph" };
+}
+
+
+globalThis.GridSolver=GridSolver;globalThis.SphSolver=SphSolver;globalThis.bedZ=bedZ;
+})();
+</script>
+<script>
+(function(){
+"use strict";
+var $=function(id){return document.getElementById(id)};
+var esc=function(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})};
+var num=function(v,d){var x=parseFloat(v);return isFinite(x)?x:d};
+var f1=function(v){return isFinite(v)?v.toFixed(1):"-"};
+var f0=function(v){return isFinite(v)?Math.round(v).toLocaleString("en-IN"):"-"};
+function toast(msg){var t=$("toast");t.textContent=msg;t.hidden=false;clearTimeout(toast._t);toast._t=setTimeout(function(){t.hidden=true},2600)}
+function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
+
+/* ---------- constants ---------- */
+var STATIONS=[{id:"tehri",name:"Tehri Reservoir"},{id:"devprayag",name:"Devprayag"},{id:"rishikesh",name:"Rishikesh"},{id:"haridwar",name:"Haridwar"}];
+var stName=function(id){for(var i=0;i<STATIONS.length;i++)if(STATIONS[i].id===id)return STATIONS[i].name;return id};
+var VIEWS=[
+ {id:"overview",t:"Project overview",d:"The problem, how the tool works and what is delivered.",c:"var(--aqua)",ic:"M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7"},
+ {id:"study-area",t:"Study area and data",d:"Tehri Dam demo case, stations and open datasets.",c:"var(--sky)",ic:"M12 21s-6-5.2-6-10a6 6 0 0 1 12 0c0 4.8-6 10-6 10zM12 8.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"},
+ {id:"model",t:"Working model",d:"Run the dam break, compare the two solvers, map and export the flood.",c:"var(--ember)",ic:"M3 15c3 0 3-4 6-4s3 4 6 4 3-4 6-4M3 20c3 0 3-4 6-4s3 4 6 4 3-4 6-4M12 3v5M9.5 5.5L12 3l2.5 2.5",big:1},
+ {id:"daily-data",t:"Daily data",d:"Daily reservoir and river readings.",c:"var(--gold)",ic:"M5 4h14v17H5zM9 4v3h6V4M8.5 12h7M8.5 16h5"},
+ {id:"report",t:"Daily report",d:"Pick a day, download and print.",c:"var(--mint)",ic:"M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z"},
+ {id:"live-flood",t:"Near real time flood",d:"Satellite flood mapping script for Earth Engine.",c:"var(--violet)",ic:"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"},
+ {id:"users",t:"User details",d:"Your profile, access level and the team list.",c:"var(--rose)",ic:"M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5M16 4.5a3.3 3.3 0 0 1 0 6.3M18.5 14.8c1.7.7 2.7 2.3 3 4.7"}
+];
+$("tiles").innerHTML=VIEWS.map(function(v){return '<a class="tile'+(v.big?' big':'')+'" href="#'+v.id+'" style="--tc:'+v.c+'"><span class="ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+v.ic+'"/></svg></span><h3>'+v.t+'</h3><p>'+v.d+'</p><span class="go">Open</span></a>'}).join("");
+
+/* ---------- contacts ---------- */
+var contacts=[],contactState="";
+async function syncContact(){if(!db||!uid||!profile||!profile.mobile||profile._busy)return;
+  var mine=contacts.filter(function(c){return c._id===uid})[0];
+  if(mine&&mine.mobile===profile.mobile&&mine.name===profile.name&&mine.org===profile.org&&mine.role===profile.level){contactState="saved";return}
+  profile._busy=1;
+  try{await db.doc("contacts/"+uid).set({name:profile.name,org:profile.org,mobile:profile.mobile,role:profile.level,at:Date.now()});contactState="saved"}
+  catch(e){contactState="local"}
+  profile._busy=0;if(CUR==="users")renderUsers()}
+function copyText(t,el){var fb=function(){el.textContent="Copy was blocked here. Select the text in the table and copy it."};try{navigator.clipboard.writeText(t).then(function(){el.textContent="Copied"},fb)}catch(e){fb()}}
+function renderMobiles(){
+  var tools=$("mobTools");tools.hidden=true;
+  if(!db){$("mobNote").textContent="Shared data is not available in this view.";$("mobList").innerHTML="";return}
+  if(!isLead){
+    $("mobNote").textContent=contactState==="saved"?"Your number is saved with the project. Only the project admin can see all numbers.":"Your number could not be saved to the project, because this view has no write access. It stays on this device only.";
+    $("mobList").innerHTML=profile?'<dl class="kv"><dt>Your mobile</dt><dd class="mono">'+esc(profile.mobile)+'</dd></dl>':"";return}
+  var rows=contacts.slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name))});
+  $("mobNote").textContent=rows.length?rows.length+" number"+(rows.length>1?"s":"")+" registered. Each person adds theirs when they sign in. Use Copy to paste them into your SMS or WhatsApp group together with the alert message.":"No numbers registered yet. People add theirs at sign-in, if the page is shared with them as Contributors or above.";
+  tools.hidden=!rows.length;
+  $("mobList").innerHTML=rows.length?'<div class="tw"><table><thead><tr><th>Name</th><th>Organisation</th><th>Access</th><th>Mobile</th><th>Registered</th></tr></thead><tbody>'+rows.map(function(c){return '<tr><td>'+esc(c.name)+'</td><td>'+esc(c.org||"")+'</td><td>'+esc(c.role==="admin"?"Admin":c.role==="team"?"Team editor":"View and print")+'</td><td class="mono">'+esc(c.mobile)+'</td><td class="mono">'+(c.at?new Date(c.at).toLocaleDateString("en-IN"):"")+'</td></tr>'}).join("")+'</tbody></table></div>':'<div class="empty">No numbers yet.</div>'}
+$("mobCopy").addEventListener("click",function(){copyText(contacts.map(function(c){return c.mobile}).join(", "),$("mobMsg"))});
+$("msgCopy").addEventListener("click",function(){var a=currentAlert();var t=(a?(a.level==="emergency"?"EMERGENCY: ":"FLOOD WARNING: ")+a.message:($("al_msg").value||"Flood warning from the Dam Break project team."));copyText(t,$("mobMsg"))});
+/* ---------- alerts ---------- */
+var ALERT=null;
+function tehriReadings(skipSample){return readings.filter(function(r){return r.station==="tehri"&&isFinite(r.level)&&!(skipSample&&r.sample)}).sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0})}
+function autoAlert(){
+  var items=[],sev=0,idp=[];
+  STATIONS.forEach(function(s){
+    var rs=readings.filter(function(r){return r.station===s.id&&isFinite(r.level)&&!r.sample}).sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0});
+    if(!rs.length)return;var l=rs[rs.length-1],q=rs[rs.length-2],rise=q?l.level-q.level:0;
+    if(s.id==="tehri"){
+      var rk=risk(l.level);
+      if(rk&&rk.t==="Danger"){items.push("Tehri reservoir is at "+l.level.toFixed(1)+" m (Danger, full level 830 m)");sev=Math.max(sev,2);idp.push("td"+l.date)}
+      else if(rk&&rk.t==="Alert"){items.push("Tehri reservoir is at "+l.level.toFixed(1)+" m (Alert level)");sev=Math.max(sev,1);idp.push("ta"+l.date)}
+      if(q&&rise>=2){items.push("Tehri level jumped "+rise.toFixed(1)+" m since "+q.date);sev=Math.max(sev,2);idp.push("tj"+l.date)}
+      else if(q&&rise>=1&&l.level>=820){items.push("Tehri level rising fast, up "+rise.toFixed(1)+" m since "+q.date);sev=Math.max(sev,1);idp.push("tr"+l.date)}
+      if(isFinite(l.inflow)&&isFinite(l.outflow)&&l.inflow>=1000&&l.inflow-l.outflow>=500){items.push("Inflow "+Math.round(l.inflow)+" m3/s is far above outflow "+Math.round(l.outflow)+" m3/s");sev=Math.max(sev,1);idp.push("ti"+l.date)}
+    }else if(q){
+      if(rise>=1.5){items.push(s.name+" river level up "+rise.toFixed(1)+" m since "+q.date);sev=Math.max(sev,2);idp.push(s.id+"j"+l.date)}
+      else if(rise>=0.5){items.push(s.name+" river level rising, up "+rise.toFixed(1)+" m since "+q.date);sev=Math.max(sev,1);idp.push(s.id+"r"+l.date)}
+    }
+  });
+  if(!items.length)return null;
+  return {level:sev>=2?"emergency":"warning",message:items.join(". ")+". Move away from the river banks if told to, and follow official instructions.",id:"auto-"+idp.join("-"),by:"Automatic check",at:null}}
+function currentAlert(){return (ALERT&&ALERT.active)?ALERT:autoAlert()}
+var SEEN=null,TT=null;
+function alarm(em){try{var AC=window.AudioContext||window.webkitAudioContext;if(AC){var c=new AC(),n=em?4:2;for(var i=0;i<n;i++){var o=c.createOscillator(),g=c.createGain();o.frequency.value=em?880:660;o.connect(g);g.connect(c.destination);g.gain.setValueAtTime(.15,c.currentTime+i*.35);g.gain.setValueAtTime(0,c.currentTime+i*.35+.2);o.start(c.currentTime+i*.35);o.stop(c.currentTime+i*.35+.25)}}}catch(e){}
+  try{clearInterval(TT);var base="Dam Break Inundation Modelling",k=0;TT=setInterval(function(){document.title=(k++%2?base:(em?"EMERGENCY ALERT":"FLOOD WARNING"));if(k>40){clearInterval(TT);document.title=base}},1000)}catch(e){}}
+function renderAlert(){var a=currentAlert(),bar=$("alertBar"),ack=ls("dbim.ack");
+  if(!a||ack===a.id){bar.hidden=true;document.body.classList.remove("hasalert");return}
+  var em=a.level==="emergency";if(a.id!==SEEN){SEEN=a.id;alarm(em)}bar.className="alertbar "+(em?"em":"wn");bar.hidden=false;document.body.classList.add("hasalert");
+  bar.innerHTML='<div class="al-in"><b>'+(em?"EMERGENCY":"FLOOD WARNING")+'</b><span class="al-msg" id="alMsg"></span><span class="al-meta" id="alMeta"></span><button class="btn small" type="button" data-act="dlcond">Download condition</button><button class="btn small" type="button" data-act="ack">Got it</button></div>';
+  $("alMsg").textContent=a.message;$("alMeta").textContent=(a.by||"")+(a.at?" / "+new Date(a.at).toLocaleString("en-IN"):"")}
+document.addEventListener("click",function(e){var b=e.target.closest?e.target.closest("[data-act]"):null;if(!b)return;
+  if(b.dataset.act==="ack"){var a=currentAlert();if(a)ls("dbim.ack",a.id);try{clearInterval(TT);document.title="Dam Break Inundation Modelling"}catch(x){}renderAlert()}
+  if(b.dataset.act==="dlcond")condDownload()});
+function condDownload(){var ds=reportDates();if(!ds.length){toast("There are no readings to download yet");return}
+  saveFile("flood-condition-"+ds[0]+".html",reportHTML(ds[0],true),null).then(function(ok){toast(ok?"Condition report ready. Open it and press Ctrl+P to print.":"Download is not available in this view")})}
+function renderHome(){var te=tehriReadings(false),l=te[te.length-1],rk=l?risk(l.level):null,a=currentAlert();
+  $("condBox").innerHTML='<div class="panel cond"><h3>Current condition</h3><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">'+
+   (l?'<span class="chip '+(rk?rk.c:"mute")+'">Tehri '+l.level.toFixed(1)+' m / '+(rk?rk.t:"")+'</span><span class="chip mute">Read on '+esc(l.date)+'</span>':'<span class="chip mute">No readings yet</span>')+
+   (a?'<span class="chip '+(a.level==="emergency"?"crit":"warn")+'">'+(a.level==="emergency"?"Emergency alert active":"Flood warning active")+'</span>':'<span class="chip ok">No active alert</span>')+
+   '</div><div class="row"><button class="btn small" type="button" data-act="dlcond">Download current condition</button><span class="note">Open to everyone. Print it from the downloaded file.</span></div></div>'}
+function renderAlertAdmin(){$("alertPanel").hidden=!(isAdmin&&db);if(ALERT&&ALERT.active)$("alNote").textContent="Active now: "+ALERT.message.slice(0,60)}
+$("alSend").addEventListener("click",async function(){var btn=$("alSend");if(!db||!isAdmin)return;var msg=$("al_msg").value.trim();
+  if(!msg){$("alNote").textContent="Write the message first.";return}
+  if(!btn._arm){btn._arm=1;btn.textContent="Press again to send";setTimeout(function(){btn._arm=0;btn.textContent="Send alert to everyone"},5000);return}
+  btn._arm=0;btn.textContent="Send alert to everyone";var now=Date.now();
+  try{await db.doc("alert/current").set({active:true,level:$("al_lvl").value,message:msg.slice(0,300),by:profile.name,at:now,id:String(now)});$("alNote").textContent="Alert sent to everyone with the page open.";$("al_msg").value="";toast("Alert sent")}
+  catch(err){$("alNote").textContent="Not sent. You may not have permission."}});
+$("alClear").addEventListener("click",async function(){if(!db||!isAdmin)return;try{await db.doc("alert/current").set({active:false,clearedBy:profile.name,at:Date.now()});$("alNote").textContent="Alert cleared.";toast("Alert cleared")}catch(err){$("alNote").textContent="Could not clear."}});
+
+/* ---------- access ---------- */
+var CODE="3256";
+var EDITORS={sakthig:"admin",shashinij:"team",sathanasrim:"team",shamrithiv:"team"};
+function norm(s){return String(s||"").toLowerCase().replace(/[^a-z]/g,"")}
+function levelFor(name,code){var r=EDITORS[norm(name)];return (r&&String(code||"").trim()===CODE)?r:"viewer"}
+var isLead=false,LASTDB=null;
+function setLevel(){isAdmin=!!profile&&profile.level!=="viewer";isLead=!!profile&&profile.level==="admin"}
+/* ---------- state ---------- */
+var profile=null, isAdmin=false, db=null, dl=null, uid=null;
+var readings=[], team=[], dbReady=false, dbFailed=false;
+
+/* ---------- gate ---------- */
+function cleanMobile(v){var d=String(v||"").replace(/\D/g,"");if(d.length===12&&d.indexOf("91")===0)d=d.slice(2);if(d.length===11&&d.charAt(0)==="0")d=d.slice(1);return /^[6-9]\d{9}$/.test(d)?"+91"+d:null}
+function loadProfile(){try{var p=JSON.parse(ls("dbim.profile")||"null");return p&&p.name&&p.mobile?p:null}catch(e){return null}}
+function showGate(){$("gate").hidden=false;$("app").hidden=true}
+function showApp(){$("gate").hidden=true;$("app").hidden=false;paintTop();route();syncContact()}
+$("gateForm").addEventListener("submit",function(e){e.preventDefault();
+  profile={name:$("gName").value.trim(),org:$("gOrg").value.trim(),desig:$("gDesig").value.trim(),purpose:$("gPurpose").value,mobile:cleanMobile($("gMobile").value),level:levelFor($("gName").value,$("gCode").value),at:Date.now()};
+  if(!profile.name||!profile.org)return;if(!profile.mobile){profile=null;toast("Enter a valid 10-digit Indian mobile number.");return}ls("dbim.profile",JSON.stringify(profile));setLevel();if(profile.level==="viewer"&&$("gCode").value)toast("Name or code did not match. You have view and print access only.");location.hash="#home";showApp()});
+$("switchBtn").addEventListener("click",function(){try{localStorage.removeItem("dbim.profile")}catch(e){}profile=null;setLevel();$("gateForm").reset();showGate()});
+function paintTop(){var r=$("roleChip"),lv=profile?profile.level:"viewer";r.textContent=lv==="admin"?"Admin: full access":lv==="team"?"Team: daily data entry":"View and print only";r.className="chip "+(lv==="viewer"?"team":"admin");
+  $("whoChip").textContent=profile?profile.name:""}
+
+/* ---------- routing ---------- */
+var CUR="home";
+function route(){var h=(location.hash||"#home").slice(1);var ok=h==="home"||VIEWS.some(function(v){return v.id===h});if(!ok)h="home";CUR=h;
+  document.querySelectorAll(".view").forEach(function(s){s.hidden=s.id!=="v-"+h});
+  window.scrollTo(0,0);renderCurrent()}
+window.addEventListener("hashchange",function(){if(profile)route()});
+function renderCurrent(){
+  renderAlert();
+  if(CUR==="home")renderHome();
+  if(CUR==="daily-data")renderAlertAdmin();
+  if(CUR==="daily-data")renderDaily();
+  if(CUR==="report")renderReport();
+  if(CUR==="users")renderUsers();
+  if(CUR==="live-flood")renderLive();
+  if(CUR==="model"){$("modelWrap").hidden=!isLead;$("modelLock").hidden=isLead;if(isLead)showMTab(MTAB);else renderLock()}}
+
+/* ---------- capabilities and data ---------- */
+async function initCaps(){
+  try{
+    if(!window.claude||!window.claude.use)throw 0;
+    var user=await window.claude.use("user");
+    if(user){try{uid=await user.id()}catch(e){}}
+    dl=await window.claude.use("downloads");
+    db=await window.claude.use("db");
+  }catch(e){}
+  paintTop();
+  if(db){
+    var timer=setTimeout(function(){if(!dbReady){dbFailed=true;renderCurrent()}},10000);
+    try{
+      db.collection("readings").onSnapshot(function(s){dbReady=true;dbFailed=false;clearTimeout(timer);readings=s.docs.map(function(d){var x=d.data();x._id=d.id;return x});renderCurrent()},function(){dbFailed=true;renderCurrent()});
+      db.collection("contacts").onSnapshot(function(s){contacts=s.docs.map(function(d){var x=d.data();x._id=d.id;return x});syncContact();if(CUR==="users")renderUsers()},function(){});
+      db.doc("alert/current").onSnapshot(function(s){ALERT=s.exists?s.data():null;renderCurrent()},function(){});
+      db.doc("model/last").onSnapshot(function(s){LASTDB=s.exists?s.data():null;if(CUR==="model"||CUR==="report")renderCurrent()},function(){});
+      db.collection("team").onSnapshot(function(s){team=s.docs.map(function(d){var x=d.data();x._id=d.id;return x});if(CUR==="users")renderUsers()},function(){});
+    }catch(e){dbFailed=true}
+  }else{
+    readings=demoReadings();dbReady=true;
+  }
+  renderCurrent();
+}
+function demoReadings(){var out=[],base=new Date();var lv=[811.9,812.3,812.8,813.0,813.6,813.9,814.2];
+  for(var i=0;i<7;i++){var d=new Date(base.getTime()-(6-i)*864e5).toISOString().slice(0,10);out.push({_id:d+"_tehri",date:d,station:"tehri",level:lv[i],inflow:210+i*6,outflow:190,rain:i===4?12:0,gates:"Closed",remarks:"",sample:true})}return out}
+
+/* ---------- daily data ---------- */
+function risk(level){if(!isFinite(level))return null;if(level>=830)return {t:"Danger",c:"crit"};if(level>=828)return {t:"Alert",c:"crit"};if(level>=825)return {t:"Watch",c:"warn"};return {t:"Normal",c:"ok"}}
+function sortedReadings(filter){return readings.filter(function(r){return !filter||filter==="all"||r.station===filter}).sort(function(a,b){return a.date<b.date?1:a.date>b.date?-1:(a.station<b.station?-1:1)})}
+function fillStationSelects(){
+  var opts=STATIONS.map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+'</option>'}).join("");
+  if(!$("e_st").options.length)$("e_st").innerHTML=opts;
+  if(!$("f_st").options.length)$("f_st").innerHTML='<option value="all">All stations</option>'+opts;
+}
+function renderDaily(){
+  fillStationSelects();
+  $("dailySub").textContent=isAdmin?"You can add and edit daily readings. Everyone else can only view the data and print the report.":"View only. Daily readings are entered by SAKTHI G and the project team.";
+  var b="";
+  if(!db)b='<div class="banner info">Shared data is not available in this view, so example readings are shown.</div>';
+  else if(dbFailed&&!dbReady)b='<div class="banner">The shared data cannot be reached yet. Showing what is loaded so far.</div>';
+  else if(!dbReady)b='<div class="banner info">Loading shared data.</div>';
+  else if(readings.some(function(r){return r.sample}))b='<div class="banner info">Rows marked Sample are examples. '+(isAdmin?'Delete them and add your own readings.':'The admin will replace them with real readings.')+'</div>';
+  $("dailyBanner").innerHTML=b;
+  $("entryPanel").hidden=!(isAdmin&&db);
+  if(!$("e_date").value)$("e_date").value=new Date().toISOString().slice(0,10);
+  var rows=sortedReadings($("f_st").value);
+  var head='<thead><tr><th>Date</th><th>Station</th><th class="num">Level (m)</th><th class="num">Inflow</th><th class="num">Outflow</th><th class="num">Rain (mm)</th><th>Gates</th><th>Risk</th><th>Remarks</th>'+(isAdmin&&db?'<th></th>':'')+'</tr></thead>';
+  if(!rows.length){$("readTable").innerHTML=head+'<tbody><tr><td colspan="10"><div class="empty" style="border:0">No readings yet. '+(isAdmin?'Add the first reading above.':'The admin has not entered any readings.')+'</div></td></tr></tbody>'}
+  else $("readTable").innerHTML=head+'<tbody>'+rows.map(function(r){var rk=r.station==="tehri"?risk(r.level):null;
+    return '<tr><td class="mono">'+esc(r.date)+'</td><td>'+esc(stName(r.station))+(r.sample?' <span class="chip mute">Sample</span>':'')+'</td><td class="num">'+f1b(r.level)+'</td><td class="num">'+f1b(r.inflow)+'</td><td class="num">'+f1b(r.outflow)+'</td><td class="num">'+f1b(r.rain)+'</td><td>'+esc(r.gates||"")+'</td><td>'+(rk?'<span class="chip '+rk.c+'">'+rk.t+'</span>':'-')+'</td><td style="white-space:normal;min-width:140px">'+esc(r.remarks||"")+'</td>'+(isAdmin&&db?'<td><button class="btn ghost small" data-del="'+esc(r._id)+'" type="button">Delete</button></td>':'')+'</tr>'}).join("")+'</tbody>';
+  var te=readings.filter(function(r){return r.station==="tehri"&&isFinite(r.level)}).sort(function(a,b){return a.date<b.date?-1:1}).slice(-14);
+  if(te.length>=2){$("chLevel").innerHTML=lineChart({w:560,h:260,series:[{pts:te.map(function(r,i){return [i,r.level]}),color:"#ffc857"}],
+    hlines:[{y:825,color:"#ffc857",label:"Watch 825"},{y:828,color:"#ff7a59",label:"Alert 828"},{y:830,color:"#ff5d73",label:"FRL 830"}],
+    xlabels:te.map(function(r){return r.date.slice(5)}),ylab:"m",yPad:true})}
+  else $("chLevel").innerHTML='<div class="empty">At least two Tehri readings are needed for the chart.</div>';
+  var last=rows.length?rows[0].date:null;
+  if(last){var day=readings.filter(function(r){return r.date===last});$("latestBox").innerHTML='<div class="note" style="margin-bottom:8px">'+esc(last)+'</div>'+day.map(function(r){var rk=r.station==="tehri"?risk(r.level):null;return '<div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)"><span>'+esc(stName(r.station))+'</span><span class="mono">'+f1b(r.level)+' m '+(rk?'<span class="chip '+rk.c+'">'+rk.t+'</span>':'')+'</span></div>'}).join("")}
+  else $("latestBox").innerHTML='<div class="empty">No readings yet.</div>';
+}
+function f1b(v){return isFinite(v)&&v!==null&&v!==""?Number(v).toFixed(1):"-"}
+$("f_st").addEventListener("change",renderDaily);
+$("readTable").addEventListener("click",async function(e){var b=e.target.closest("[data-del]");if(!b||!db)return;
+  try{await db.doc("readings/"+b.dataset.del).delete();toast("Reading deleted")}catch(err){toast("Could not delete")}});
+$("entryForm").addEventListener("submit",async function(e){e.preventDefault();if(!db||!isAdmin)return;
+  var date=$("e_date").value,st=$("e_st").value;if(!date)return;
+  var doc={date:date,station:st,level:num($("e_lvl").value,null),inflow:num($("e_in").value,null),outflow:num($("e_out").value,null),rain:num($("e_rain").value,null),gates:$("e_gate").value,remarks:$("e_rem").value.trim(),by:uid||null,at:Date.now()};
+  $("entryMsg").textContent="Saving...";
+  try{await db.doc("readings/"+date+"_"+st).set(doc);$("entryMsg").textContent="Saved";toast("Reading saved");$("e_rem").value="";}
+  catch(err){$("entryMsg").textContent="Not saved. You may not have permission to add data."}});
+
+/* ---------- charts (svg) ---------- */
+function lineChart(o){
+  var W=o.w||640,H=o.h||280,m={l:46,r:14,t:12,b:o.xlabels?30:34};var pw=W-m.l-m.r,ph=H-m.t-m.b;
+  var xs=[],ys=[];o.series.forEach(function(s){s.pts.forEach(function(p){xs.push(p[0]);ys.push(p[1])})});
+  (o.hlines||[]).forEach(function(h){ys.push(h.y)});
+  var x0=o.x0!=null?o.x0:Math.min.apply(null,xs),x1=Math.max.apply(null,xs),y0=o.y0!=null?o.y0:Math.min.apply(null,ys),y1=Math.max.apply(null,ys);
+  if(x1===x0)x1=x0+1;if(y1===y0)y1=y0+1;var pad=(y1-y0)*0.08;if(o.yPad){y0-=pad}y1+=pad;if(o.y0!=null)y0=o.y0;
+  var sx=function(v){return m.l+(v-x0)/(x1-x0)*pw},sy=function(v){return m.t+ph-(v-y0)/(y1-y0)*ph};
+  var nice=function(a,b,n){var st=(b-a)/n,p=Math.pow(10,Math.floor(Math.log10(st))),r=st/p;st=(r<1.5?1:r<3?2:r<7?5:10)*p;var out=[];for(var v=Math.ceil(a/st)*st;v<=b+1e-9;v+=st)out.push(v);return out};
+  var s='<svg class="ch" viewBox="0 0 '+W+' '+H+'" role="img">';
+  nice(y0,y1,5).forEach(function(v){s+='<line x1="'+m.l+'" x2="'+(W-m.r)+'" y1="'+sy(v)+'" y2="'+sy(v)+'" style="stroke:rgba(168,196,255,.14)"/><text x="'+(m.l-6)+'" y="'+(sy(v)+4)+'" text-anchor="end">'+(Math.abs(v)>=100?Math.round(v):v.toFixed(1))+'</text>'});
+  if(o.xlabels){var n=o.xlabels.length,step=Math.max(1,Math.ceil(n/7));o.xlabels.forEach(function(l,i){if(i%step===0)s+='<text x="'+sx(i)+'" y="'+(H-10)+'" text-anchor="middle">'+esc(l)+'</text>'})}
+  else nice(x0,x1,6).forEach(function(v){s+='<text x="'+sx(v)+'" y="'+(H-12)+'" text-anchor="middle">'+(Math.round(v*10)/10)+'</text>'});
+  if(o.xtitle)s+='<text x="'+(m.l+pw/2)+'" y="'+(H-0)+'" text-anchor="middle">'+esc(o.xtitle)+'</text>';
+  (o.hlines||[]).forEach(function(h){s+='<line x1="'+m.l+'" x2="'+(W-m.r)+'" y1="'+sy(h.y)+'" y2="'+sy(h.y)+'" stroke="'+h.color+'" stroke-dasharray="5 4" opacity=".7"/><text x="'+(W-m.r-2)+'" y="'+(sy(h.y)-4)+'" text-anchor="end" style="fill:'+h.color+'">'+esc(h.label)+'</text>'});
+  o.series.forEach(function(se){var d=se.pts.map(function(p,i){return (i?"L":"M")+sx(p[0]).toFixed(1)+" "+sy(p[1]).toFixed(1)}).join("");
+    s+='<path d="'+d+'" fill="none" stroke="'+se.color+'" stroke-width="2.2" stroke-linejoin="round"'+(se.dash?' stroke-dasharray="'+se.dash+'"':'')+'/>';
+    if(o.dots){se.pts.forEach(function(p){s+='<circle cx="'+sx(p[0]).toFixed(1)+'" cy="'+sy(p[1]).toFixed(1)+'" r="3" fill="'+se.color+'"/>'})}});
+  return s+'</svg>';
+}
+
+/* ---------- report ---------- */
+function reportDates(){var set={};readings.forEach(function(r){set[r.date]=1});return Object.keys(set).sort().reverse()}
+function reportHTML(date,standalone){
+  var day=readings.filter(function(r){return r.date===date});
+  var te=day.filter(function(r){return r.station==="tehri"})[0];var rk=te?risk(te.level):null;
+  var trend=readings.filter(function(r){return r.station==="tehri"&&r.date<=date}).sort(function(a,b){return a.date<b.date?-1:1}).slice(-7);
+  var h='<div><div style="font:500 11px monospace;letter-spacing:.12em;color:#5b6486;text-transform:uppercase">PS 26161 / NTRO / Disaster Management</div><h2 style="margin:6px 0 2px">Daily dam and river status report</h2><div style="color:#5b6486">Date: <b>'+esc(date)+'</b> &nbsp; Prepared for: '+esc(profile?profile.org:"")+'</div></div>';
+  var A=currentAlert();if(A)h+='<div style="margin:16px 0;padding:12px 14px;border:2px solid #c0392b;background:#fdecea;color:#7b1c12"><b>'+(A.level==="emergency"?"EMERGENCY":"FLOOD WARNING")+'</b>: '+esc(A.message)+'</div>';
+  h+='<h4>Summary</h4><p>'+(te?'Tehri reservoir level was <b>'+f1b(te.level)+' m</b> against a full reservoir level of 830 m'+(rk?', status <b>'+rk.t+'</b>':'')+'. Inflow '+f1b(te.inflow)+' m&sup3;/s, outflow '+f1b(te.outflow)+' m&sup3;/s, 24 h rainfall '+f1b(te.rain)+' mm, spillway gates '+esc(te.gates||"-")+'.':'No Tehri reservoir reading was entered for this date.')+'</p>';
+  h+='<h4>Station readings</h4><div class="tw"><table><thead><tr><th>Station</th><th class="num">Level (m)</th><th class="num">Inflow</th><th class="num">Outflow</th><th class="num">Rain (mm)</th><th>Gates</th><th>Remarks</th></tr></thead><tbody>'+
+    (day.length?day.map(function(r){return '<tr><td>'+esc(stName(r.station))+'</td><td class="num">'+f1b(r.level)+'</td><td class="num">'+f1b(r.inflow)+'</td><td class="num">'+f1b(r.outflow)+'</td><td class="num">'+f1b(r.rain)+'</td><td>'+esc(r.gates||"")+'</td><td style="white-space:normal">'+esc(r.remarks||"")+'</td></tr>'}).join(""):'<tr><td colspan="7">No readings for this date.</td></tr>')+'</tbody></table></div>';
+  h+='<h4>Tehri reservoir, last 7 readings</h4><div class="tw"><table><thead><tr><th>Date</th><th class="num">Level (m)</th><th class="num">Below FRL (m)</th><th>Status</th></tr></thead><tbody>'+
+    (trend.length?trend.map(function(r){var q=risk(r.level);return '<tr><td>'+esc(r.date)+'</td><td class="num">'+f1b(r.level)+'</td><td class="num">'+(isFinite(r.level)?(830-r.level).toFixed(1):"-")+'</td><td class="rk">'+(q?q.t:"-")+'</td></tr>'}).join(""):'<tr><td colspan="4">No data.</td></tr>')+'</tbody></table></div>';
+  var ML=LAST||LASTDB;
+  if(ML){h+='<h4>Latest model run: '+esc(ML.name)+'</h4><p>Dam break of '+f0(ML.vol)+' million m&sup3; released. Flood front reaches '+esc(ML.stNames[2])+' in about '+f0(ML.arr[2])+' min. Over-bank inundation about '+f1(ML.area)+' km&sup2;, around '+f0(ML.pop)+' people exposed, indicative loss about '+f0(ML.loss)+' crore INR.</p>'}
+  h+='<div class="sign"><div>Prepared by'+(profile?': '+esc(profile.name):"")+'</div><div>Checked by</div><div>Approved by</div></div>';
+  h+='<p style="margin-top:18px;font-size:11px;color:#8a8fa8">Risk levels use demo thresholds. Model figures are indicative and come from a one-dimensional demonstration model.</p>';
+  if(!standalone)return h;
+  return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Daily report '+esc(date)+'</title><style>body{font:14px/1.5 system-ui,sans-serif;color:#1c2233;max-width:900px;margin:24px auto;padding:0 20px}h2{font-size:1.5rem;color:#0d1440}h4{font:500 11px monospace;letter-spacing:.12em;text-transform:uppercase;color:#5b6486;margin:22px 0 8px}table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:7px 10px;text-align:left;border-bottom:1px solid #d9d4c3}th{background:#ece8da;color:#4a5272;font-size:11px;text-transform:uppercase;letter-spacing:.06em}.num{text-align:right}.sign{display:grid;grid-template-columns:1fr 1fr 1fr;gap:28px;margin-top:40px}.sign div{border-top:1px solid #8a8fa8;padding-top:6px;font-size:12px;color:#5b6486}.pb{margin:16px 0}@media print{.pb{display:none}body{margin:0}}</style></head><body><div class="pb"><button onclick="window.print()">Print this report</button></div>'+h+'</body></html>';
+}
+function renderReport(){
+  var ds=reportDates(),sel=$("r_date"),cur=sel.value;
+  sel.innerHTML=ds.map(function(d){return '<option>'+esc(d)+'</option>'}).join("");
+  if(cur&&ds.indexOf(cur)>=0)sel.value=cur;
+  $("repDl").disabled=!ds.length;$("repCsv").disabled=!ds.length;
+  $("paper").innerHTML=ds.length?reportHTML(sel.value||ds[0],false):'<div class="empty" style="border-color:#c9c3ad;color:#5b6486">No readings have been entered yet, so there is no report to show.</div>';
+}
+$("r_date").addEventListener("change",renderReport);
+async function saveFile(name,data,msgEl){
+  if(!dl){if(msgEl)msgEl.textContent="Downloads are not available in this view. Open the page in the Claude app or browser.";return false}
+  try{await dl.save({filename:name,data:data});if(msgEl)msgEl.textContent="Saved "+name;return true}
+  catch(e){if(msgEl)msgEl.textContent=(e&&e.code==="declined")?"Download cancelled.":"The file could not be saved here.";return false}}
+$("repDl").addEventListener("click",function(){var d=$("r_date").value;saveFile("daily-report-"+d+".html",reportHTML(d,true),$("repMsg"))});
+function csvCell(v){v=v==null?"":String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
+$("repCsv").addEventListener("click",function(){var d=$("r_date").value;var rows=[["date","station","level_m","inflow_m3s","outflow_m3s","rain_mm","gates","remarks"]].concat(readings.filter(function(r){return r.date===d}).map(function(r){return [r.date,stName(r.station),r.level,r.inflow,r.outflow,r.rain,r.gates,r.remarks]}));
+  saveFile("daily-data-"+d+".csv",rows.map(function(r){return r.map(csvCell).join(",")}).join("\n"),$("repMsg"))});
+
+/* ---------- live flood (GEE) ---------- */
+function renderLive(){
+  var iso=function(d){return new Date(d).toISOString().slice(0,10)};var now=Date.now();
+  var def={g_b0:iso(now-60*864e5),g_b1:iso(now-30*864e5),g_a0:iso(now-6*864e5),g_a1:iso(now)};
+  Object.keys(def).forEach(function(k){if(!$(k).value)$(k).value=def[k]});
+  var w=$("g_w").value,s=$("g_s").value,e=$("g_e").value,n=$("g_n").value,th=$("g_th").value;
+  $("gCode").textContent=
+"// Flood extent from Sentinel-1 radar (change detection)\n"+
+"var aoi = ee.Geometry.Rectangle(["+w+", "+s+", "+e+", "+n+"]);\n"+
+"Map.centerObject(aoi, 11);\n\n"+
+"function mosaic(start, end) {\n"+
+"  return ee.ImageCollection('COPERNICUS/S1_GRD')\n"+
+"    .filterBounds(aoi).filterDate(start, end)\n"+
+"    .filter(ee.Filter.eq('instrumentMode', 'IW'))\n"+
+"    .filter(ee.Filter.listContains('transmitterReceiverPolarisation', 'VV'))\n"+
+"    .select('VV').median().clip(aoi)\n"+
+"    .focalMedian(50, 'circle', 'meters');\n"+
+"}\n\n"+
+"var before = mosaic('"+$("g_b0").value+"', '"+$("g_b1").value+"');\n"+
+"var after  = mosaic('"+$("g_a0").value+"', '"+$("g_a1").value+"');\n\n"+
+"var thr = "+th+";  // dB, open water is darker than this\n"+
+"var waterAfter  = after.lt(thr);\n"+
+"var waterBefore = before.lt(thr);\n\n"+
+"// Remove permanent water and steep slopes\n"+
+"var perm = ee.Image('JRC/GSW1_4/GlobalSurfaceWater').select('occurrence').gt(50);\n"+
+"var slope = ee.Terrain.slope(ee.Image('USGS/SRTMGL1_003'));\n"+
+"var flood = waterAfter.and(waterBefore.not()).and(perm.not()).and(slope.lt(5))\n"+
+"    .selfMask().rename('flood');\n\n"+
+"Map.addLayer(before, {min: -25, max: 0}, 'Before VV', false);\n"+
+"Map.addLayer(after,  {min: -25, max: 0}, 'After VV', false);\n"+
+"Map.addLayer(flood,  {palette: ['#37d6c4']}, 'Flood extent');\n\n"+
+"var area = flood.multiply(ee.Image.pixelArea()).reduceRegion({\n"+
+"  reducer: ee.Reducer.sum(), geometry: aoi, scale: 10, maxPixels: 1e10});\n"+
+"print('Flooded area (km2)', ee.Number(area.get('flood')).divide(1e6));\n\n"+
+"var vectors = flood.reduceToVectors({\n"+
+"  geometry: aoi, scale: 20, maxPixels: 1e10, geometryType: 'polygon'});\n"+
+"Export.table.toDrive({collection: vectors, description: 'flood_extent_shp', fileFormat: 'SHP'});\n"+
+"Export.table.toDrive({collection: vectors, description: 'flood_extent_kml', fileFormat: 'KML'});\n";
+}
+["g_w","g_s","g_e","g_n","g_b0","g_b1","g_a0","g_a1","g_th"].forEach(function(id){$(id).addEventListener("input",renderLive)});
+$("gCopy").addEventListener("click",function(){var t=$("gCode").textContent;
+  var fb=function(){var r=document.createRange();r.selectNodeContents($("gCode"));var s=window.getSelection();s.removeAllRanges();s.addRange(r);$("gMsg").textContent="Select and copy manually (Ctrl+C)."};
+  try{navigator.clipboard.writeText(t).then(function(){$("gMsg").textContent="Copied"},fb)}catch(e){fb()}});
+
+/* ---------- users ---------- */
+function renderUsers(){
+  renderMobiles();
+  $("userStats").innerHTML='<div class="stat"><b>'+team.length+'</b><span>Team members listed</span></div><div class="stat"><b>'+readings.filter(function(r){return !r.sample}).length+'</b><span>Readings entered</span></div><div class="stat"><b>'+(reportDates()[0]||"-")+'</b><span>Latest data date</span></div><div class="stat"><b>'+(isLead?"Admin":isAdmin?"Team":"View")+'</b><span>Your access</span></div>';
+  $("myDetails").innerHTML=profile?'<dt>Name</dt><dd>'+esc(profile.name)+'</dd><dt>Organisation</dt><dd>'+esc(profile.org)+'</dd><dt>Designation</dt><dd>'+esc(profile.desig||"-")+'</dd><dt>Mobile</dt><dd class="mono">'+esc(profile.mobile||"-")+'</dd><dt>Purpose</dt><dd>'+esc(profile.purpose)+'</dd><dt>Signed in</dt><dd class="mono">'+new Date(profile.at).toLocaleString("en-IN")+'</dd><dt>Access</dt><dd>'+(isLead?'<span class="chip admin">Admin</span>':isAdmin?'<span class="chip admin">Team editor</span>':'<span class="chip team">View and print</span>')+'</dd>':"";
+  $("teamForm").hidden=!(isLead&&db);
+  $("teamList").innerHTML=team.length?'<div class="tw"><table><thead><tr><th></th><th>Name</th><th>Role</th><th>Organisation</th>'+(isLead&&db?'<th></th>':'')+'</tr></thead><tbody>'+team.map(function(m){return '<tr><td><span class="team-av">'+esc((m.name||"?").charAt(0).toUpperCase())+'</span></td><td>'+esc(m.name)+'</td><td>'+esc(m.role||"")+'</td><td>'+esc(m.org||"")+'</td>'+(isLead&&db?'<td><button class="btn ghost small" data-tdel="'+esc(m._id)+'" type="button">Remove</button></td>':'')+'</tr>'}).join("")+'</tbody></table></div>':'<div class="empty">No team members listed yet.'+(isAdmin?' Add the first one above.':'')+'</div>';
+}
+$("teamForm").addEventListener("submit",async function(e){e.preventDefault();if(!db||!isLead)return;
+  try{await db.collection("team").add({name:$("t_name").value.trim(),role:$("t_role").value.trim(),org:$("t_org").value.trim(),at:Date.now()});$("teamForm").reset();toast("Member added")}catch(err){toast("Could not add member")}});
+$("teamList").addEventListener("click",async function(e){var b=e.target.closest("[data-tdel]");if(!b||!db)return;try{await db.doc("team/"+b.dataset.tdel).delete()}catch(err){toast("Could not remove")}});
+
+/* ================= WORKING MODEL ================= */
+var MTABS=[["setup","Setup"],["run","Run"],["compare","Compare"],["map","Inundation map"],["scen","Scenarios"],["export","Export"]];
+var MTAB="setup";
+$("mside").insertAdjacentHTML("beforeend",MTABS.map(function(t,i){return '<button type="button" data-mt="'+t[0]+'"><small>'+(i+1)+'</small>'+t[1]+'</button>'}).join(""));
+$("mside").addEventListener("click",function(e){var b=e.target.closest("[data-mt]");if(b)showMTab(b.dataset.mt)});
+function showMTab(id){MTAB=id;document.querySelectorAll(".mtab").forEach(function(s){s.classList.toggle("on",s.id==="mt-"+id)});
+  document.querySelectorAll("#mside button").forEach(function(b){b.setAttribute("aria-current",b.dataset.mt===id?"true":"false")});
+  if(id==="setup")updVol();
+  if(id==="scen")renderScen();
+  if(id==="map"&&RES)drawMap();
+  if(id==="run"&&RES)drawFrame(+$("tSlider").value)}
+$("toRun").addEventListener("click",function(){showMTab("run")});
+$("p_preset").addEventListener("change",function(){var v=$("p_preset").value;
+  if(v==="tehri"){setP({name:"Full collapse",H0:200,rel:100,Lres:40,B:300,Ld:135,S:0.0022,n:0.045,s1:42,s2:108,s3:132})}
+  if(v==="partial"){setP({name:"Partial breach, 50% head",H0:200,rel:50,Lres:40,B:300,Ld:135,S:0.0022,n:0.045,s1:42,s2:108,s3:132})}
+  updVol()});
+function setP(o){Object.keys(o).forEach(function(k){$("p_"+k).value=o[k]})}
+["H0","rel","Lres","B"].forEach(function(k){$("p_"+k).addEventListener("input",updVol)});
+function readP(){
+  var g=function(id,d,lo,hi){var v=num($("p_"+id).value,d);return Math.min(hi,Math.max(lo,v))};
+  var p={name:($("p_name").value||"Scenario").trim().slice(0,40),H0f:g("H0",200,5,300),rel:g("rel",100,10,100),Lres:g("Lres",40,2,80)*1000,B:g("B",300,20,2000),Ld:g("Ld",135,20,150)*1000,
+    slope:g("S",0.0022,0.0002,0.02),n:g("n",0.045,0.02,0.12),T:g("T",3,1,6),Hb:g("Hb",6,0,30),V:g("V",15,1,200),dens:g("dens",400,0,1e6),val:g("val",40,0,1e6),
+    st:[g("s1",42,1,150),g("s2",108,1,150),g("s3",132,1,150)]};
+  p.Ldown=p.Ld;p.H0=p.H0f*p.rel/100;p.cells=1100;p.particles=550;p.Lbuf=15000;p.st=p.st.map(function(k){return Math.min(k*1000,p.Ld-1000)});return p}
+function updVol(){var p=readP();$("volNote").textContent="Released volume: about "+f0(p.H0*p.Lres*p.B/1e6)+" million m³ at "+f1(p.H0)+" m head."}
+
+/* run */
+var RES=null,LAST=null,SCEN=[];
+try{SCEN=JSON.parse(ls("dbim.scen")||"[]")}catch(e){SCEN=[]}
+var NS=260,DTF=30;
+function sleep0(){return new Promise(function(r){setTimeout(r,0)})}
+$("runBtn").addEventListener("click",runModel);
+async function runModel(){
+  if(!isLead)return;var P=readP();var btn=$("runBtn");btn.disabled=true;$("runMsg").textContent="Running...";$("pgGrid").style.width="0";$("pgSph").style.width="0";
+  var nF=Math.floor(P.T*3600/DTF)+1,xsamp=new Float64Array(NS),L0=-P.Lres,L1=P.Ld;
+  for(var k=0;k<NS;k++)xsamp[k]=L0+(L1-L0)*k/(NS-1);
+  var out={};
+  var solvers=[["grid",GridSolver(P),"pgGrid"],["sph",SphSolver(P),"pgSph"]];
+  try{
+  for(var si=0;si<solvers.length;si++){
+    var key=solvers[si][0],S=solvers[si][1],bar=solvers[si][2];
+    var fr=new Float32Array(nF*NS),ser=P.st.map(function(){return {h:new Float32Array(nF),q:new Float32Array(nF)}});
+    var t0=performance.now();
+    for(var f=0;f<nF;f++){S.advance(f*DTF);
+      for(var k2=0;k2<NS;k2++){var s=S.sample(xsamp[k2]);fr[f*NS+k2]=s.h}
+      for(var j=0;j<P.st.length;j++){var q=S.sample(P.st[j]);ser[j].h[f]=q.h;ser[j].q[f]=Math.abs(q.q)*P.B}
+      if(performance.now()-t0>60){$(bar).style.width=(100*f/nF).toFixed(0)+"%";await sleep0();t0=performance.now()}}
+    $(bar).style.width="100%";out[key]={fr:fr,ser:ser};
+  }}catch(err){$("runMsg").textContent="The run stopped: "+(err&&err.message?err.message:"error");btn.disabled=false;return}
+  RES={P:P,nF:nF,xsamp:xsamp,solv:out};analyse();
+  $("runMsg").textContent="Done. Open Compare for results.";btn.disabled=false;
+  $("playerPanel").hidden=false;$("tSlider").max=nF-1;$("tSlider").value=0;drawFrame(0);
+  ["cmpEmpty","mapEmpty","expEmpty"].forEach(function(i){$(i).hidden=true});["cmpBody","mapBody","expBody"].forEach(function(i){$(i).hidden=false});
+  addScenario();$("mapSolver").value="grid";renderCompare();
+}
+
+/* analysis */
+function analyse(){
+  var R=RES,P=R.P,nF=R.nF;R.stat={};
+  ["grid","sph"].forEach(function(key){var S=R.solv[key];S.m=P.st.map(function(x,j){var h=S.ser[j].h,q=S.ser[j].q,arr=NaN,pk=0,pkT=0,qk=0;
+    for(var f=0;f<nF;f++){if(isNaN(arr)&&h[f]>=1)arr=f*DTF/60;if(h[f]>pk){pk=h[f];pkT=f*DTF/60}if(q[f]>qk)qk=q[f]}
+    return {arr:arr,pk:pk,pkT:pkT,qk:qk}});
+    var env=new Float32Array(NS);for(var f2=0;f2<nF;f2++)for(var k=0;k<NS;k++){var v=S.fr[f2*NS+k];if(v>env[k])env[k]=v}S.env=env});
+}
+function inund(key){var R=RES,P=R.P,env=R.solv[key].env,segs=[],area=0,maxW=0,lossAcc=0,xs=R.xsamp;
+  for(var k=0;k<NS-1;k++){if(xs[k]<0)continue;var d=(env[k]+env[k+1])/2,dfp=Math.max(0,d-P.Hb),len=xs[k+1]-xs[k],wid=P.B+2*P.V*dfp;
+    var a=2*P.V*dfp*len/1e6;area+=a;if(wid>maxW)maxW=wid;lossAcc+=a*P.val*(1-Math.exp(-dfp/3));
+    segs.push({k:k,x0:xs[k],x1:xs[k+1],depth:d,dfp:dfp,width:wid})}
+  return {segs:segs,area:area,maxW:maxW,pop:area*P.dens,loss:lossAcc}}
+function addScenario(){var R=RES,P=R.P,g=R.solv.grid,I=inund("grid"),nm=P.st.map(function(x,i){return ["Station 1","Station 2","Station 3"][i]});
+  var stNames=P.st.map(function(x){var best=null,bd=1e9;[[42,"Devprayag"],[108,"Rishikesh"],[132,"Haridwar"]].forEach(function(c){var dd=Math.abs(c[0]*1000-x);if(dd<bd){bd=dd;best=c[1]}});return bd<6000?best:(Math.round(x/1000)+" km")});
+  var rec={name:P.name,rel:P.rel,H0:P.H0,vol:P.H0*P.Lres*P.B/1e6,stNames:stNames,arr:g.m.map(function(m){return m.arr}),pk:g.m.map(function(m){return m.pk}),area:I.area,pop:I.pop,loss:I.loss,at:Date.now()};
+  LAST=rec;if(isLead&&db){try{db.doc("model/last").set(JSON.parse(JSON.stringify(rec))).catch(function(){})}catch(e){}}SCEN.push(rec);if(SCEN.length>12)SCEN.shift();ls("dbim.scen",JSON.stringify(SCEN))}
+
+/* player */
+var playTimer=null;
+$("playBtn").addEventListener("click",function(){if(playTimer){stopPlay();return}if(!RES)return;$("playBtn").textContent="Pause";
+  playTimer=setInterval(function(){var s=$("tSlider");var v=+s.value+1;if(v>RES.nF-1){stopPlay();return}s.value=v;drawFrame(v)},60)});
+function stopPlay(){clearInterval(playTimer);playTimer=null;$("playBtn").textContent="Play"}
+$("tSlider").addEventListener("input",function(){drawFrame(+this.value)});
+function drawFrame(f){if(!RES)return;var R=RES,P=R.P,cv=$("cv"),c=cv.getContext("2d"),W=cv.width,H=cv.height;
+  c.clearRect(0,0,W,H);var m={l:56,r:16,t:16,b:30},pw=W-m.l-m.r,ph=H-m.t-m.b;
+  var x0=-P.Lres,x1=P.Ld,zmin=bedZ(P.Ld,P)-20,zmax=P.H0*1.12;
+  var sx=function(x){return m.l+(x-x0)/(x1-x0)*pw},sy=function(z){return m.t+ph-(z-zmin)/(zmax-zmin)*ph};
+  c.font="11px JetBrains Mono, monospace";c.fillStyle="#a5b4e8";c.strokeStyle="rgba(168,196,255,.14)";c.lineWidth=1;
+  for(var z=Math.ceil(zmin/100)*100;z<=zmax;z+=100){c.beginPath();c.moveTo(m.l,sy(z));c.lineTo(W-m.r,sy(z));c.stroke();c.fillText(z+" m",4,sy(z)+4)}
+  for(var km=Math.ceil(x0/1e4)*1e4;km<=x1;km+=2e4){c.fillText((km/1000)+"",sx(km)-8,H-10)}
+  c.fillText("km from dam",W/2-30,H-0);
+  c.beginPath();c.moveTo(sx(x0),sy(0));c.lineTo(sx(0),sy(0));c.lineTo(sx(x1),sy(bedZ(x1,P)));c.lineTo(sx(x1),sy(zmin));c.lineTo(sx(x0),sy(zmin));c.closePath();c.fillStyle="rgba(107,123,209,.45)";c.fill();
+  c.beginPath();c.moveTo(sx(x0),sy(0));c.lineTo(sx(0),sy(0));c.lineTo(sx(x1),sy(bedZ(x1,P)));c.strokeStyle="#6b7bd1";c.lineWidth=2;c.stroke();
+  var g=R.solv.grid.fr,s=R.solv.sph.fr,NSs=NS;
+  c.beginPath();var started=false;for(var k=0;k<NSs;k++){var xx=R.xsamp[k],h=g[f*NSs+k];if(h>0.05){var yy=sy(bedZ(xx,P)+h);if(!started){c.moveTo(sx(xx),sy(bedZ(xx,P)));started=true}c.lineTo(sx(xx),yy)}}
+  if(started){var lastx=0;for(var k3=NSs-1;k3>=0;k3--){if(g[f*NSs+k3]>0.05){lastx=R.xsamp[k3];break}}c.lineTo(sx(lastx),sy(bedZ(lastx,P)));
+    for(var k4=NSs-1;k4>=0;k4--){var x4=R.xsamp[k4];if(x4<=lastx&&g[f*NSs+k4]>0.05)c.lineTo(sx(x4),sy(bedZ(x4,P)))}c.closePath();c.fillStyle="rgba(55,214,196,.45)";c.fill()}
+  c.beginPath();c.strokeStyle="#37d6c4";c.lineWidth=2;started=false;for(var k5=0;k5<NSs;k5++){var x5=R.xsamp[k5],h5=g[f*NSs+k5];if(h5>0.05){var y5=sy(bedZ(x5,P)+h5);if(!started){c.moveTo(sx(x5),y5);started=true}else c.lineTo(sx(x5),y5)}}c.stroke();
+  c.beginPath();c.strokeStyle="#ff7a59";c.lineWidth=2;c.setLineDash([6,4]);started=false;for(var k6=0;k6<NSs;k6++){var x6=R.xsamp[k6],h6=s[f*NSs+k6];if(h6>0.3){var y6=sy(bedZ(x6,P)+h6);if(!started){c.moveTo(sx(x6),y6);started=true}else c.lineTo(sx(x6),y6)}}c.stroke();c.setLineDash([]);
+  c.fillStyle="#ffc857";c.fillRect(sx(0)-2,sy(P.H0*1.05),4,sy(0)-sy(P.H0*1.05));c.fillText("Dam",sx(0)-10,sy(P.H0*1.05)-4);
+  R.P.st.forEach(function(x,j){c.strokeStyle="rgba(255,200,87,.5)";c.setLineDash([3,4]);c.beginPath();c.moveTo(sx(x),m.t);c.lineTo(sx(x),H-m.b);c.stroke();c.setLineDash([]);c.fillStyle="#ffc857";c.fillText(Math.round(x/1000)+" km",sx(x)-14,m.t+10)});
+  var tm=f*DTF/60;$("tLabel").textContent=(tm>=60?Math.floor(tm/60)+" h "+Math.round(tm%60)+" min":Math.round(tm)+" min")}
+
+/* compare */
+function renderCompare(){var R=RES,P=R.P,g=R.solv.grid,s=R.solv.sph,I=inund("grid");
+  var names=LAST.stNames;
+  $("cmpStats").innerHTML='<div class="stat"><b>'+f0(g.m[2].arr)+' min</b><span>Flood front at '+esc(names[2])+'</span></div><div class="stat"><b>'+f1(g.m[1].pk)+' m</b><span>Peak depth at '+esc(names[1])+'</span></div><div class="stat"><b>'+f0(g.m[2].qk)+'</b><span>Peak flow at '+esc(names[2])+' (m&sup3;/s)</span></div><div class="stat"><b>'+f1(I.area)+' km&sup2;</b><span>Over-bank inundation</span></div>';
+  var rows=P.st.map(function(x,j){var a=g.m[j],b=s.m[j],d=a.pk>0?(b.pk-a.pk)/a.pk*100:NaN;
+    return '<tr><td>'+esc(names[j])+' <span class="note">('+Math.round(x/1000)+' km)</span></td><td class="num">'+f1(a.arr)+'</td><td class="num">'+f1(b.arr)+'</td><td class="num">'+f1(a.pk)+'</td><td class="num">'+f1(b.pk)+'</td><td class="num">'+(isFinite(d)?(d>0?"+":"")+d.toFixed(1)+"%":"-")+'</td><td class="num">'+f0(a.qk)+'</td><td class="num">'+f0(b.qk)+'</td></tr>'}).join("");
+  $("cmpTable").innerHTML='<thead><tr><th>Station</th><th class="num">Arrival grid (min)</th><th class="num">Arrival SPH (min)</th><th class="num">Peak depth grid (m)</th><th class="num">Peak depth SPH (m)</th><th class="num">SPH vs grid</th><th class="num">Peak Q grid</th><th class="num">Peak Q SPH</th></tr></thead><tbody>'+rows+'</tbody>';
+  var pts=function(S){var o=[];for(var k=0;k<NS;k++)if(R.xsamp[k]>=0)o.push([R.xsamp[k]/1000,S.env[k]]);return o};
+  $("chEnv").innerHTML=lineChart({w:560,h:280,series:[{pts:pts(g),color:"#37d6c4"},{pts:pts(s),color:"#ff7a59",dash:"6 4"}],xtitle:"km from dam",y0:0});
+  $("stSel").innerHTML=P.st.map(function(x,j){return '<option value="'+j+'">'+esc(names[j])+'</option>'}).join("");
+  drawHyd()}
+$("stSel").addEventListener("change",drawHyd);
+function drawHyd(){if(!RES)return;var R=RES,j=+$("stSel").value||0,mk=function(S){var o=[];for(var f=0;f<R.nF;f++)o.push([f*DTF/60,S.ser[j].h[f]]);return o};
+  $("chHyd").innerHTML=lineChart({w:560,h:260,series:[{pts:mk(R.solv.grid),color:"#37d6c4"},{pts:mk(R.solv.sph),color:"#ff7a59",dash:"6 4"}],xtitle:"minutes after break",y0:0})}
+
+function renderLock(){var m=LASTDB;
+  if(!m){$("lockBody").innerHTML='<div class="empty">No simulation result has been saved yet.</div>';return}
+  var rows=(m.stNames||[]).map(function(n,i){return '<tr><td>'+esc(n)+'</td><td class="num">'+f1(m.arr&&m.arr[i])+'</td><td class="num">'+f1(m.pk&&m.pk[i])+'</td></tr>'}).join("");
+  $("lockBody").innerHTML='<div class="panel"><h3>Latest saved result: '+esc(m.name||"")+'</h3><div class="stats"><div class="stat"><b>'+f0(m.vol)+'</b><span>Volume released (million m&sup3;)</span></div><div class="stat"><b>'+f1(m.area)+' km&sup2;</b><span>Over-bank inundation</span></div><div class="stat"><b>'+f0(m.pop)+'</b><span>People exposed</span></div><div class="stat"><b>'+f0(m.loss)+'</b><span>Indicative loss (crore INR)</span></div></div><div class="tw"><table><thead><tr><th>Station</th><th class="num">Arrival (min)</th><th class="num">Peak depth (m)</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>'}
+/* scenarios */
+function renderScen(){
+  if(!SCEN.length){$("scenBody").innerHTML='<div class="empty">No runs yet.</div>';return}
+  $("scenBody").innerHTML='<div class="tw"><table><thead><tr><th>Scenario</th><th class="num">Head (m)</th><th class="num">Volume (Mm&sup3;)</th><th class="num">Station 3 arrival (min)</th><th class="num">Station 2 peak (m)</th><th class="num">Area (km&sup2;)</th><th class="num">People</th><th class="num">Loss (crore)</th></tr></thead><tbody>'+SCEN.map(function(s){return '<tr><td>'+esc(s.name)+'</td><td class="num">'+f1(s.H0)+'</td><td class="num">'+f0(s.vol)+'</td><td class="num">'+f1(s.arr[2])+'</td><td class="num">'+f1(s.pk[1])+'</td><td class="num">'+f1(s.area)+'</td><td class="num">'+f0(s.pop)+'</td><td class="num">'+f0(s.loss)+'</td></tr>'}).join("")+'</tbody></table></div>'}
+$("scenClear").addEventListener("click",function(){SCEN=[];ls("dbim.scen","[]");renderScen()});
+
+/* map */
+var WP=[[0,78.480,30.378],[18,78.535,30.275],[42,78.598,30.146],[62,78.500,30.090],[84,78.380,30.085],[108,78.268,30.087],[120,78.215,30.010],[132,78.164,29.946],[150,78.110,29.880]];
+function ll(km){km=Math.max(0,Math.min(150,km));for(var i=0;i<WP.length-1;i++){if(km<=WP[i+1][0]){var t=(km-WP[i][0])/(WP[i+1][0]-WP[i][0]);return [WP[i][1]+t*(WP[i+1][1]-WP[i][1]),WP[i][2]+t*(WP[i+1][2]-WP[i][2])]}}return [WP[WP.length-1][1],WP[WP.length-1][2]]}
+function ramp(t){var a=[55,214,196],b=[255,200,87],c=[255,93,115];var u=t<.5?t*2:(t-.5)*2,p=t<.5?a:b,q=t<.5?b:c;return "rgb("+Math.round(p[0]+(q[0]-p[0])*u)+","+Math.round(p[1]+(q[1]-p[1])*u)+","+Math.round(p[2]+(q[2]-p[2])*u)+")"}
+$("mapSolver").addEventListener("change",function(){drawMap()});
+function drawMap(){if(!RES)return;var key=$("mapSolver").value,R=RES,P=R.P,I=inund(key),cv=$("mapCv"),c=cv.getContext("2d"),W=cv.width,H=cv.height;
+  var maxdfp=Math.max.apply(null,I.segs.map(function(s){return s.dfp}).concat([1]));
+  $("mapStats").innerHTML='<div class="stat"><b>'+f1(I.area)+' km&sup2;</b><span>Over-bank area</span></div><div class="stat"><b>'+f0(I.maxW)+' m</b><span>Widest flooded section</span></div><div class="stat"><b>'+f0(I.pop)+'</b><span>People exposed</span></div><div class="stat"><b>'+f0(I.loss)+'</b><span>Indicative loss (crore INR)</span></div>';
+  var pts=[],km;for(km=0;km<=P.Ld/1000;km+=1)pts.push(ll(km));
+  var minx=1e9,maxx=-1e9,miny=1e9,maxy=-1e9;pts.forEach(function(p){minx=Math.min(minx,p[0]);maxx=Math.max(maxx,p[0]);miny=Math.min(miny,p[1]);maxy=Math.max(maxy,p[1])});
+  var cl=Math.cos(30.1*Math.PI/180),pad=50,sc=Math.min((W-2*pad)/((maxx-minx)*cl),(H-2*pad)/(maxy-miny));
+  var ox=(W-(maxx-minx)*cl*sc)/2,oy=(H-(maxy-miny)*sc)/2;
+  var px=function(p){return [ox+(p[0]-minx)*cl*sc,H-oy-(p[1]-miny)*sc]};
+  c.clearRect(0,0,W,H);c.strokeStyle="rgba(168,196,255,.08)";c.lineWidth=1;for(var gx=0;gx<W;gx+=80){c.beginPath();c.moveTo(gx,0);c.lineTo(gx,H);c.stroke()}for(var gy=0;gy<H;gy+=80){c.beginPath();c.moveTo(0,gy);c.lineTo(W,gy);c.stroke()}
+  var mpp=1/(sc*111320*cl/1);// metres per pixel approx (deg->m / sc)
+  var metresPerPx=111320/sc;
+  c.lineCap="round";c.lineJoin="round";
+  I.segs.forEach(function(s){var a=px(ll(s.x0/1000)),b=px(ll(s.x1/1000));var w=Math.max(3,Math.min(46,s.width/metresPerPx*6));c.strokeStyle=s.dfp>0?ramp(Math.min(1,s.dfp/maxdfp)):"rgba(107,123,209,.8)";c.globalAlpha=s.dfp>0?.85:1;c.lineWidth=w;c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);c.stroke()});
+  c.globalAlpha=1;c.strokeStyle="rgba(5,8,36,.9)";c.lineWidth=1.2;c.beginPath();pts.forEach(function(p,i){var q=px(p);if(i)c.lineTo(q[0],q[1]);else c.moveTo(q[0],q[1])});c.stroke();
+  c.font="600 13px Instrument Sans, sans-serif";var dm=px(ll(0));c.fillStyle="#ffc857";c.beginPath();c.moveTo(dm[0],dm[1]-12);c.lineTo(dm[0]+9,dm[1]+6);c.lineTo(dm[0]-9,dm[1]+6);c.closePath();c.fill();c.fillText("Tehri Dam",dm[0]+14,dm[1]+2);
+  P.st.forEach(function(x,j){var q=px(ll(x/1000));c.fillStyle="#fff";c.beginPath();c.arc(q[0],q[1],5,0,7);c.fill();c.strokeStyle="#0d1440";c.lineWidth=2;c.stroke();c.fillStyle="#eef3ff";c.fillText(LAST.stNames[j]+", "+f0(RES.solv[key].m[j].arr)+" min",q[0]+10,q[1]+4)});
+  c.fillStyle="#a5b4e8";c.font="12px JetBrains Mono, monospace";c.fillText("N",W-24,28);c.beginPath();c.moveTo(W-20,34);c.lineTo(W-20,60);c.strokeStyle="#a5b4e8";c.lineWidth=1.5;c.stroke()}
+
+/* export */
+function geoRing(I){var Rr=[],Ll=[];var s=I.segs;
+  function off(km0,km1,w){var a=ll(km0),b=ll(km1),dx=(b[0]-a[0])*Math.cos(a[1]*Math.PI/180),dy=b[1]-a[1],len=Math.hypot(dx,dy)||1;var nx=-dy/len,ny=dx/len;var dLat=(w/2)/111320,dLon=(w/2)/(111320*Math.cos(a[1]*Math.PI/180));return [[a[0]+nx*dLon,a[1]+ny*dLat],[a[0]-nx*dLon,a[1]-ny*dLat]]}
+  s.forEach(function(g){var o=off(g.x0/1000,g.x1/1000+0.001,g.width);Ll.push(o[0]);Rr.push(o[1])});
+  return Ll.concat(Rr.reverse()).concat([Ll[0]])}
+function quads(I){return I.segs.map(function(g){function o(km,w,dkm){var a=ll(km),b=ll(km+dkm),dx=(b[0]-a[0])*Math.cos(a[1]*Math.PI/180),dy=b[1]-a[1],len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len;var dLat=(w/2)/111320,dLon=(w/2)/(111320*Math.cos(a[1]*Math.PI/180));return [[a[0]+nx*dLon,a[1]+ny*dLat],[a[0]-nx*dLon,a[1]-ny*dLat]]}
+  var p=o(g.x0/1000,g.width,0.001),q=o(g.x1/1000,g.width,0.001);var ring=[p[0],q[0],q[1],p[1],p[0]];
+  var area2=0;for(var i=0;i<4;i++)area2+=(ring[i+1][0]-ring[i][0])*(ring[i+1][1]+ring[i][1]);if(area2<0)ring.reverse();// clockwise for shapefile
+  return {ring:ring,g:g}})}
+function buildShp(I){var Q=quads(I),n=Q.length,minx=1e9,miny=1e9,maxx=-1e9,maxy=-1e9;Q.forEach(function(q){q.ring.forEach(function(p){minx=Math.min(minx,p[0]);maxx=Math.max(maxx,p[0]);miny=Math.min(miny,p[1]);maxy=Math.max(maxy,p[1])})});
+  var shpLen=100+n*136,shp=new DataView(new ArrayBuffer(shpLen)),shx=new DataView(new ArrayBuffer(100+n*8));
+  [shp,shx].forEach(function(v,idx){v.setInt32(0,9994);v.setInt32(24,(idx?100+n*8:shpLen)/2);v.setInt32(28,1000,true);v.setInt32(32,5,true);v.setFloat64(36,minx,true);v.setFloat64(44,miny,true);v.setFloat64(52,maxx,true);v.setFloat64(60,maxy,true)});
+  Q.forEach(function(q,i){var o=100+i*136;shp.setInt32(o,i+1);shp.setInt32(o+4,64);o+=8;shp.setInt32(o,5,true);
+    var bx=[1e9,1e9,-1e9,-1e9];q.ring.forEach(function(p){bx=[Math.min(bx[0],p[0]),Math.min(bx[1],p[1]),Math.max(bx[2],p[0]),Math.max(bx[3],p[1])]});
+    for(var k=0;k<4;k++)shp.setFloat64(o+4+k*8,bx[k],true);shp.setInt32(o+36,1,true);shp.setInt32(o+40,5,true);shp.setInt32(o+44,0,true);
+    q.ring.forEach(function(p,k){shp.setFloat64(o+48+k*16,p[0],true);shp.setFloat64(o+56+k*16,p[1],true)});
+    shx.setInt32(100+i*8,(100+i*136)/2);shx.setInt32(104+i*8,64)});
+  var F=[["CHAIN_KM",8,2],["MAXDEP_M",8,2],["OVRBNK_M",8,2],["WIDTH_M",9,1]],rl=1+F.reduce(function(a,f){return a+f[1]},0),hl=32+32*F.length+1;
+  var dbf=new Uint8Array(hl+n*rl+1),dv=new DataView(dbf.buffer);dbf[0]=3;var d=new Date();dbf[1]=d.getFullYear()-1900;dbf[2]=d.getMonth()+1;dbf[3]=d.getDate();dv.setUint32(4,n,true);dv.setUint16(8,hl,true);dv.setUint16(10,rl,true);
+  F.forEach(function(f,i){var o=32+i*32;for(var k=0;k<f[0].length;k++)dbf[o+k]=f[0].charCodeAt(k);dbf[o+11]=78;dbf[o+16]=f[1];dbf[o+17]=f[2]});dbf[hl-1]=13;
+  Q.forEach(function(q,i){var o=hl+i*rl;dbf[o]=32;o++;var vals=[q.g.x0/1000,q.g.depth,q.g.dfp,q.g.width];F.forEach(function(f,k){var s=vals[k].toFixed(f[2]);while(s.length<f[1])s=" "+s;s=s.slice(-f[1]);for(var m=0;m<f[1];m++)dbf[o+m]=s.charCodeAt(m);o+=f[1]})});dbf[hl+n*rl]=26;
+  var prj='GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]';
+  return {shp:shp.buffer,shx:shx.buffer,dbf:dbf.buffer,prj:prj}}
+function buildKml(I,name){var ring=geoRing(I),cl=[];for(var km=0;km<=RES.P.Ld/1000;km+=1)cl.push(ll(km));
+  var co=function(a){return a.map(function(p){return p[0].toFixed(6)+","+p[1].toFixed(6)+",0"}).join(" ")};
+  var st=RES.P.st.map(function(x,j){var p=ll(x/1000);return '<Placemark><name>'+esc(LAST.stNames[j])+'</name><description>Arrival '+f0(RES.solv.grid.m[j].arr)+' min, peak depth '+f1(RES.solv.grid.m[j].pk)+' m</description><Point><coordinates>'+p[0].toFixed(6)+','+p[1].toFixed(6)+',0</coordinates></Point></Placemark>'}).join("");
+  var dm=ll(0);
+  return '<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>'+esc(name)+'</name><Style id="fl"><LineStyle><color>ffe0a030</color><width>2</width></LineStyle><PolyStyle><color>7fa0b837</color></PolyStyle></Style><Style id="rv"><LineStyle><color>fff0b060</color><width>3</width></LineStyle></Style>'+
+   '<Placemark><name>Inundation extent</name><description>Area '+f1(I.area)+' km2 over bank (indicative)</description><styleUrl>#fl</styleUrl><Polygon><outerBoundaryIs><LinearRing><coordinates>'+co(ring)+'</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>'+
+   '<Placemark><name>River centreline (indicative)</name><styleUrl>#rv</styleUrl><LineString><coordinates>'+co(cl)+'</coordinates></LineString></Placemark>'+
+   '<Placemark><name>Tehri Dam</name><Point><coordinates>'+dm[0].toFixed(6)+','+dm[1].toFixed(6)+',0</coordinates></Point></Placemark>'+st+'</Document></kml>'}
+function buildGeoJson(I){return JSON.stringify({type:"FeatureCollection",features:quads(I).map(function(q){return {type:"Feature",properties:{chain_km:+(q.g.x0/1000).toFixed(2),max_depth_m:+q.g.depth.toFixed(2),overbank_m:+q.g.dfp.toFixed(2),width_m:+q.g.width.toFixed(1)},geometry:{type:"Polygon",coordinates:[q.ring]}}})})}
+document.querySelectorAll("[data-exp]").forEach(function(b){b.addEventListener("click",async function(){
+  if(!RES)return;var kind=b.dataset.exp,key=$("mapSolver").value,I=inund(key),m=$("expMsg"),tag=(RES.P.name||"scenario").replace(/[^a-z0-9]+/gi,"-").toLowerCase()+"-"+key;
+  try{
+    if(kind==="shp"){var s=buildShp(I);if(!window.JSZip){m.textContent="The zip library did not load. Try again after reloading.";return}var z=new JSZip();z.file("inundation.shp",s.shp);z.file("inundation.shx",s.shx);z.file("inundation.dbf",s.dbf);z.file("inundation.prj",s.prj);await saveFile("inundation-"+tag+"-shp.zip",await z.generateAsync({type:"blob"}),m)}
+    else if(kind==="kml"){var k=buildKml(I,RES.P.name);if(window.JSZip){var z2=new JSZip();z2.file("doc.kml",k);await saveFile("inundation-"+tag+"-kml.zip",await z2.generateAsync({type:"blob"}),m)}else await saveFile("inundation-"+tag+".txt",k,m)}
+    else if(kind==="json"){await saveFile("inundation-"+tag+".json",buildGeoJson(I),m)}
+    else if(kind==="csv1"){var rows=[["station","chainage_km","solver","arrival_min","peak_depth_m","peak_time_min","peak_flow_m3s"]];["grid","sph"].forEach(function(sv){RES.P.st.forEach(function(x,j){var q=RES.solv[sv].m[j];rows.push([LAST.stNames[j],(x/1000).toFixed(1),sv,f1(q.arr),f1(q.pk),f1(q.pkT),Math.round(q.qk)])})});await saveFile("station-results-"+tag+".csv",rows.map(function(r){return r.map(csvCell).join(",")}).join("\n"),m)}
+    else if(kind==="csv2"){var r2=[["chainage_km","max_depth_grid_m","max_depth_sph_m","overbank_depth_m","width_m"]];var Ig=inund(key);for(var i=0;i<NS;i++){if(RES.xsamp[i]<0)continue;var sg=Ig.segs[Math.min(Ig.segs.length-1,Math.max(0,i-Ig.segs[0].k))];r2.push([(RES.xsamp[i]/1000).toFixed(2),RES.solv.grid.env[i].toFixed(2),RES.solv.sph.env[i].toFixed(2),sg.dfp.toFixed(2),sg.width.toFixed(0)])}await saveFile("depth-profile-"+tag+".csv",r2.map(function(r){return r.join(",")}).join("\n"),m)}
+  }catch(err){m.textContent="Export failed: "+(err&&err.message?err.message:"error")}})});
+
+/* ---------- boot ---------- */
+profile=loadProfile();setLevel();
+$("tSlider").value=0;
+showMTab("setup");updVol();
+if(profile){showApp()}else{showGate()}
+initCaps();
+})();
+</script>
+
+</body></html>
